@@ -1,6 +1,6 @@
 // Realtime hub: assigns groups, relays the guide step, aggregates what the crowd is singing.
 // Dev: runs on SERVER_PORT, Vite proxies /ws and /api to it.
-// Production (NODE_ENV=production): also serves the built files from dist/ on PORT.
+// Production (NODE_ENV=production or --prod): also serves the built files from dist/ on PORT.
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -10,7 +10,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { GROUPS, STEPS } from '../src/shared/score.ts';
 import type { ClientMsg, GroupCrowd, PlayerInput, Role, ServerMsg } from '../src/shared/protocol.ts';
 
-const PROD = process.env.NODE_ENV === 'production';
+const PROD = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 // In dev, Vite owns PORT-ish env vars; the hub only listens on SERVER_PORT.
 const PORT = Number((PROD ? process.env.PORT : undefined) ?? process.env.SERVER_PORT ?? 8787);
 const DIST = resolve(import.meta.dirname, '../dist');

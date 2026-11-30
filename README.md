@@ -12,15 +12,29 @@
 
 키보드나 프레젠테이션 클리커로도 진행할 수 있습니다: `→` `Space` `PageDown` = 다음, `←` `PageUp` = 이전.
 
-## 실행
+## 새 PC에서 시작하기
+
+필요한 것: **Node.js 22 이상**(`.nvmrc`), git. macOS / Windows / Linux 모두 됩니다.
 
 ```bash
-npm install
+git clone git@github.com:iamdoned/shyoir.git
+cd shyoir
+npm run setup      # 패키지 설치(npm ci) + 임시 음원 생성
 npm run dev
 ```
 
-- 같은 Wi-Fi의 폰에서 `http://<맥 IP>:5173/` 접속 (무대 화면의 QR이 이 주소를 띄움)
-- 배포용: `npm run build && npm start` → 서버 하나가 `dist/`와 `/ws`를 함께 제공 (`PORT` 환경변수)
+- 브라우저에서 `http://localhost:5173/stage.html` (무대), `/admin.html` (도우미), `/` (폰 화면)
+- 같은 Wi-Fi의 폰에서 `http://<PC IP>:5173/` 접속 (무대 화면의 QR이 이 주소를 띄움). Windows는 처음 실행할 때 방화벽 허용 창에서 "허용"
+- push하려면 그 PC의 SSH 키를 GitHub에 등록: `ssh-keygen -t ed25519` → `~/.ssh/id_ed25519.pub` 내용을 GitHub → Settings → SSH keys에 추가
+- 작업 맥락(결정 사항, 남은 일)은 [CLAUDE.md](CLAUDE.md)에 있습니다
+- `ref_image/`(MIDI 캡처)는 git에 없습니다. 필요하면 직접 복사하세요
+
+| 명령 | 하는 일 |
+|---|---|
+| `npm run dev` | 개발 서버 (Vite 5173 + WebSocket 8787) |
+| `npm run typecheck` | 타입 검사 |
+| `npm run gen:voices` | 임시 음원 다시 생성 |
+| `npm run build && npm start` | 배포용. 서버 하나가 `dist/`와 `/ws`를 함께 제공 (`PORT` 환경변수, 기본 8787) |
 
 ## 곡 / 음원
 
