@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f3d46" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>shyoir</title>
+  </head>
+  <body class="play">
+    <canvas id="pad"></canvas>
+
+    <header id="topbar">
+      <span id="who"></span>
+      <span id="conn" title="연결 상태"></span>
+    </header>
+
+    <footer id="bottombar">
+      <button id="auto" type="button" aria-pressed="false">
+        <span class="switch"><span class="knob"></span></span>
+        <span class="label">자동 모드 <small>누르고만 있으면 가이드 음이 나와요</small></span>
+      </button>
+    </footer>
+
+    <div id="start">
+      <canvas id="hero" width="240" height="240"></canvas>
+      <h1 id="start-title"></h1>
+      <p id="start-sub"></p>
+      <button id="go" type="button">터치해서 시작</button>
+      <p class="hint">🔔 무음 모드를 끄고, 소리를 키워주세요</p>
+      <p id="progress"></p>
+    </div>
+
+    <script type="module" src="/src/play/main.ts"></script>
+  </body>
+</html>

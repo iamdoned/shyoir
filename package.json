@@ -1,0 +1,26 @@
+{
+  "name": "shyoir",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "gen:voices": "tsx scripts/gen-voices.ts",
+    "dev": "npm run gen:voices -- --if-missing && concurrently -k -n server,web -c blue,green \"tsx watch server/index.ts\" \"vite --host\"",
+    "build": "npm run gen:voices -- --if-missing && tsc --noEmit && vite build",
+    "start": "NODE_ENV=production tsx server/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.2",
+    "concurrently": "^10.0.7",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.1"
+  }
+}

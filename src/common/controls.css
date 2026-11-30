@@ -1,0 +1,108 @@
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: -apple-system, 'Apple SD Gothic Neo', 'Pretendard', system-ui, sans-serif;
+  color: #2b2118;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.controls button {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.ctl-row {
+  display: flex;
+  gap: 12px;
+}
+.ctl-prev {
+  flex: 0 0 22%;
+  border-radius: 20px;
+  background: #e9e1d6;
+  font-size: 28px;
+  color: #5a4a3a;
+}
+.ctl-next {
+  flex: 1;
+  min-height: 120px;
+  border-radius: 24px;
+  background: #ff8a3d;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: 0 6px 0 #c9621f;
+  transition: transform 0.06s;
+}
+.ctl-next:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #c9621f;
+}
+.ctl-next-label {
+  font-size: 40px;
+  font-weight: 900;
+}
+.ctl-next-chord {
+  font-size: 16px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.ctl-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.ctl-step {
+  position: relative;
+  padding: 10px 4px;
+  border-radius: 14px;
+  background: #f3ede4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #5a4a3a;
+}
+.ctl-step .bar {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.ctl-step .chord {
+  font-size: 17px;
+  font-weight: 800;
+}
+.ctl-step .rich {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 11px;
+  color: #d08a00;
+}
+.ctl-step.upcoming {
+  outline: 2px dashed #ff8a3d;
+}
+.ctl-step.current {
+  background: #2b2118;
+  color: #fff;
+}
+.ctl-crowd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #5a4a3a;
+}
+.ctl-crowd .grp i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--c);
+}

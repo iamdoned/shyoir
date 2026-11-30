@@ -1,0 +1,30 @@
+// Messages over the single WebSocket at /ws.
+
+export type Role = 'play' | 'stage' | 'admin';
+
+export interface PlayerInput {
+  /** MIDI note being sung, or null when the finger is up. */
+  note: number | null;
+  /** 0 = plain, 1 = full rich layer. */
+  rich: number;
+  auto: boolean;
+}
+
+export interface GroupCrowd {
+  members: number;
+  singing: number;
+  /** MIDI note → number of people on it. */
+  notes: Record<number, number>;
+  /** Average rich amount among people singing. */
+  rich: number;
+}
+
+export type ClientMsg =
+  | { t: 'hello'; role: Role; clientId: string; group?: number }
+  | ({ t: 'input' } & PlayerInput)
+  | { t: 'step'; index: number };
+
+export type ServerMsg =
+  | { t: 'welcome'; group: number | null }
+  | { t: 'step'; index: number }
+  | { t: 'crowd'; groups: GroupCrowd[]; total: number };
