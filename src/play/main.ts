@@ -68,6 +68,11 @@ function setGroup(g: GroupDef) {
   document.documentElement.style.setProperty('--group-dark', g.colorDark);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', g.colorDark);
   $('who').textContent = `${g.character} · ${g.name}`;
+  const go = $<HTMLButtonElement>('go');
+  if (!engine) {
+    go.disabled = false;
+    go.textContent = '터치해서 시작';
+  }
   $('start-title').textContent = `당신은 ${g.character} 팀!`;
   $('start-sub').textContent = `${g.name} · 화면을 누른 채로 위아래로 움직여 노래해요`;
   const hero = $<HTMLCanvasElement>('hero');

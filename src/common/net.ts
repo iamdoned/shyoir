@@ -1,15 +1,22 @@
 import type { ClientMsg, Role, ServerMsg } from '../shared/protocol.ts';
 
+/** crypto.randomUUID only exists on https/localhost; phones on the LAN use plain http. */
+function randomId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function clientId(): string {
   const key = 'shyoir.clientId';
   try {
     const existing = localStorage.getItem(key);
     if (existing) return existing;
-    const id = crypto.randomUUID();
+    const id = randomId();
     localStorage.setItem(key, id);
     return id;
   } catch {
-    return crypto.randomUUID();
+    return randomId();
   }
 }
 
