@@ -71,3 +71,6 @@ venv/
 # ===== Misc =====
 tmp/
 .cache/
+
+# ===== Local reference files =====
+ref_image/
