@@ -18,6 +18,7 @@ export default defineConfig({
         stage: resolve(import.meta.dirname, 'stage.html'),
         admin: resolve(import.meta.dirname, 'admin.html'),
         test: resolve(import.meta.dirname, 'test.html'),
+        guide: resolve(import.meta.dirname, 'guide.html'),
       },
     },
   },

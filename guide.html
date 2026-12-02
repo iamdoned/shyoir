@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0b1c" />
+    <title>shyoir · 폰 가이드 시안</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b1c; overscroll-behavior: none; }
+      body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      #scene, #ui { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      #pick { position: fixed; right: 10px; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 6px; }
+      #pick button { border: 0; border-radius: 999px; padding: 6px 11px; background: rgba(255,255,255,0.12); color: #e6dcff; font: 700 12px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; cursor: pointer; }
+      #pick button[aria-pressed='true'] { background: #ffd36b; color: #2a2033; }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <canvas id="ui"></canvas>
+    <div id="pick"></div>
+    <script type="module" src="/src/guide/main.ts"></script>
+  </body>
+</html>
