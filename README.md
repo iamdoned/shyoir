@@ -7,7 +7,7 @@
 | 경로 | 누가 | 하는 일 |
 |---|---|---|
 | `/` | 관객 폰 | QR로 접속 → 그룹 자동 배정 → 터치해서 노래. `?g=1~3`으로 그룹 고정(테스트용) |
-| `/stage.html` | 메인 모니터 (맥북) | 캐릭터 4개가 가이드 음을 노래하고, 참여 현황과 QR 표시. `C` 컨트롤, `Q` QR, `F` 전체화면 |
+| `/stage.html` | 메인 모니터 (맥북) | 캐릭터 4개가 가이드 음을 노래하고, 참여 현황과 QR 표시. `C` 컨트롤, `Q` QR, `P` 도트 모드, `F` 전체화면. `?demo` 가상 관객 |
 | `/admin.html` | 도우미 (iPad) | "다음" 한 번에 모든 캐릭터가 다음 화음으로 이동. 마디 버튼으로 바로 이동 |
 
 키보드나 프레젠테이션 클리커로도 진행할 수 있습니다: `→` `Space` `PageDown` = 다음, `←` `PageUp` = 이전.
@@ -27,13 +27,14 @@ npm run dev
 - 같은 Wi-Fi의 폰에서 `http://<PC IP>:5173/` 접속 (무대 화면의 QR이 이 주소를 띄움). Windows는 처음 실행할 때 방화벽 허용 창에서 "허용"
 - push하려면 그 PC의 SSH 키를 GitHub에 등록: `ssh-keygen -t ed25519` → `~/.ssh/id_ed25519.pub` 내용을 GitHub → Settings → SSH keys에 추가
 - 작업 맥락(결정 사항, 남은 일)은 [CLAUDE.md](CLAUDE.md)에 있습니다
-- `ref_image/`(MIDI 캡처)는 git에 없습니다. 필요하면 직접 복사하세요
+- `ref_image/`(MIDI 캡처)와 `public/characters/`(캐릭터 이미지, 회사 IP)는 git에 없습니다. 직접 복사하세요
 
 | 명령 | 하는 일 |
 |---|---|
 | `npm run dev` | 개발 서버 (Vite 5173 + WebSocket 8787) |
 | `npm run typecheck` | 타입 검사 |
 | `npm run gen:voices` | 임시 음원 다시 생성 |
+| `npm run build:demo` | 서버 없이 가상 관객으로 도는 무대 시안 (`dist-demo/`, 공유용) |
 | `npm run build && npm start` | 배포용. 서버 하나가 `dist/`와 `/ws`를 함께 제공 (`PORT` 환경변수, 기본 8787) |
 
 ## 곡 / 음원
@@ -50,5 +51,6 @@ src/shared/            곡 데이터(score.ts), 메시지 타입(protocol.ts)
 src/play/              관객 폰 화면 + 오디오 엔진(동시 재생 루프 + equal-power 크로스페이드)
 src/stage/             메인 무대 화면
 src/admin/             도우미 컨트롤
-src/common/            캐릭터 그리기(임시), 컨트롤 패널, 네트워크
+src/common/gfx/        WebGL2 2.5D 캐릭터 렌더러(art.ts: 캐릭터 표, stage-gl.ts: 무대)
+src/common/            컨트롤 패널, 네트워크, 폰용 임시 캐릭터 그리기
 ```

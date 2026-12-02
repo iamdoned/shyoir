@@ -12,7 +12,8 @@
     "build": "npm run gen:voices -- --if-missing && tsc --noEmit && vite build",
     "start": "tsx server/index.ts --prod",
     "typecheck": "tsc --noEmit",
-    "setup": "npm ci && npm run gen:voices"
+    "setup": "npm ci && npm run gen:voices",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base ./ --outDir dist-demo"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

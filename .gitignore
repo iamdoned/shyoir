@@ -49,6 +49,7 @@ node_modules/
 
 # ===== Build output =====
 dist/
+dist-demo/
 build/
 out/
 .next/
@@ -77,3 +78,7 @@ ref_image/
 
 # ===== Generated placeholder audio =====
 public/audio/voice/
+
+# ===== Company character art (keep out of the public repo) =====
+public/characters/
+ㅋㅋfam/
