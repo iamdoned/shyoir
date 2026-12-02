@@ -16,6 +16,8 @@ const FADE_NOTE = 0.28; // seconds for a full note crossfade
 const ATTACK = 0.35; // seconds to fade in when the finger lands
 const RELEASE = 0.9; // seconds to fade out when the finger lifts
 const RICH_LEVEL = 0.75;
+/** Pushing sideways also lifts the overall level a little (+30% ≈ +2.3 dB at full rich). */
+const RICH_BOOST = 0.3;
 
 const REVERB_SECONDS = 2.6;
 const REVERB_WET = 0.35;
@@ -212,7 +214,8 @@ export class ChoirEngine {
       v.w += Math.sign(target - v.w) * Math.min(Math.abs(target - v.w), step);
       v.gain.gain.setTargetAtTime(Math.sin((v.w * Math.PI) / 2), t, 0.015); // equal-power shape
     }
-    this.master.gain.setTargetAtTime(Math.sin((this.env * Math.PI) / 2) * this.level, t, 0.015);
+    const boost = 1 + RICH_BOOST * (note !== null ? rich : 0);
+    this.master.gain.setTargetAtTime(Math.sin((this.env * Math.PI) / 2) * this.level * boost, t, 0.015);
   }
 
   stop() {

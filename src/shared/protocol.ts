@@ -28,6 +28,7 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { t: 'welcome'; group: number | null }
-  | { t: 'step'; index: number }
+  /** pass = how many times the 8 bars have wrapped since the last reset (for "push sideways from pass N"). */
+  | { t: 'step'; index: number; pass?: number }
   | { t: 'groups'; active: boolean[] }
   | { t: 'crowd'; groups: GroupCrowd[]; total: number };

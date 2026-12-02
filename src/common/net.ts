@@ -42,7 +42,8 @@ export function connect(
     ws.onmessage = (e) => onMessage(JSON.parse(e.data) as ServerMsg);
     ws.onclose = () => {
       onStatus(false);
-      setTimeout(open, retry);
+      // jittered back-off, so 100+ phones don't all knock at the same instant after a server restart
+      setTimeout(open, retry * (0.5 + Math.random()));
       retry = Math.min(retry * 2, 5000);
     };
   };

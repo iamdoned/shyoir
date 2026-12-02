@@ -15,7 +15,7 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--group-dark);
+  background: #0d0b1c;
   color: var(--fg);
   font-family: -apple-system, 'Apple SD Gothic Neo', 'Pretendard', system-ui, sans-serif;
   user-select: none;
@@ -29,7 +29,8 @@ body.play {
   inset: 0;
 }
 
-#pad {
+#scene,
+#ui {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -37,24 +38,26 @@ body.play {
   display: block;
 }
 
-#topbar {
+#boot {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  padding: calc(env(safe-area-inset-top) + 12px) 16px 8px;
+  inset: 0;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: center;
+  font-size: 18px;
   font-weight: 700;
-  font-size: 17px;
-  pointer-events: none;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  opacity: 0.85;
+}
+#boot[hidden] {
+  display: none;
 }
 
 #conn {
-  width: 10px;
-  height: 10px;
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 40px);
+  left: 16px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #e25555;
   box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.15);
@@ -68,19 +71,21 @@ body.play {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 10px 16px calc(env(safe-area-inset-bottom) + 14px);
+  padding: 10px 16px calc(env(safe-area-inset-bottom) + 12px);
+  pointer-events: none;
   display: flex;
   justify-content: center;
 }
 
 #auto {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
   border: 0;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.4);
   color: inherit;
   font: inherit;
   font-size: 15px;
@@ -117,55 +122,4 @@ body.play {
 }
 #auto[aria-pressed='true'] .knob {
   transform: translateX(18px);
-}
-
-#start {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px;
-  text-align: center;
-  background: radial-gradient(circle at 50% 35%, var(--group) 0%, var(--group-dark) 75%);
-  z-index: 10;
-}
-#start.hidden {
-  display: none;
-}
-#start h1 {
-  margin: 8px 0 0;
-  font-size: 28px;
-}
-#start p {
-  margin: 0;
-  opacity: 0.9;
-}
-#hero {
-  width: 160px;
-  height: 160px;
-}
-#go {
-  margin: 24px 0 12px;
-  padding: 18px 44px;
-  border: 0;
-  border-radius: 999px;
-  background: #fff;
-  color: var(--group-dark);
-  font: inherit;
-  font-size: 20px;
-  font-weight: 800;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-}
-#go:disabled {
-  opacity: 0.6;
-}
-.hint {
-  font-size: 14px;
-}
-#progress {
-  min-height: 1.2em;
-  font-size: 13px;
 }
