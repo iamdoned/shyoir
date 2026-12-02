@@ -3,22 +3,27 @@
 // and a long, slow "sound wave" ribbon flows in from the right showing where to go next.
 // Sideways drag adds the rich (lower-octave) layer; the ribbon turns gold and widens where the song asks for it.
 //
-// Runs without a server at a fixed tempo (as if playing to a looper). ?g=1..3 picks the group.
+// Runs without a server at a fixed tempo, matched to the guitar loop (69 BPM, 8 bars). "처음부터" restarts
+// the song clock — press it on the loop's first downbeat. No note names on screen: the line alone guides.
+// The first passes are plain; from RICH_FROM on, the ribbon turns gold and asks for the sideways push.
+// ?g=1..3 picks the group.
 import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
-import { GROUPS, STEPS, noteName, type GroupDef } from '../shared/score.ts';
+import { GROUPS, STEPS, type GroupDef } from '../shared/score.ts';
 import { AudioHub, ChoirEngine } from '../play/audio.ts';
 
 const ORDER: CharKey[] = ['Bob', 'Tori', 'KeKe', 'Leon'];
 const LEON = 3;
 
 // ---------- timeline (fixed tempo) ----------
-const BPM = 80;
+const BPM = 69; // guitar loop: 8 bars = 27.826 s
 const BEAT = 60 / BPM;
 const BEATS = STEPS.map((s) => (s.bar.includes('½') || STEPS[STEPS.indexOf(s) + 1]?.bar.includes('½') ? 2 : 4));
 const STARTS: number[] = [];
 BEATS.reduce((acc, b, i) => ((STARTS[i] = acc), acc + b * BEAT), 0);
 const TOTAL = BEATS.reduce((a, b) => a + b, 0) * BEAT;
+/** Loop pass (0-based) from which the sideways / rich layer is asked for. */
+const RICH_FROM = 2;
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 function stepAt(tau: number): number {
   const m = mod(tau, TOTAL);
@@ -124,10 +129,11 @@ let lastTouch = -1e9;
 let userRich = 0;
 
 window.addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('#pick')) return;
+  if ((e.target as HTMLElement).closest('#pick, #restart')) return;
   if (!tapped) {
     tapped = true;
     void hub.unlock();
+    void navigator.wakeLock?.request('screen').catch(() => {});
     if (soundReady) engine?.begin();
   }
   holding = { id: e.pointerId, x0: e.clientX, x: e.clientX, y: e.clientY };
@@ -170,7 +176,12 @@ function heightPx(i: number, L: ReturnType<typeof layout>) {
 interface Spark { x: number; y: number; vx: number; vy: number; life: number }
 const sparks: Spark[] = [];
 
-const t0 = performance.now();
+// ?pass=3 starts on the 3rd pass (to check the sideways part without waiting)
+let t0 = performance.now() - Math.max(0, (Number(params.get('pass')) || 1) - 1) * TOTAL * 1000;
+document.getElementById('restart')!.onclick = () => {
+  t0 = performance.now();
+  sparks.length = 0;
+};
 let last = t0;
 setGroup(me);
 
@@ -187,7 +198,7 @@ function frame(now: number) {
   const myH = heightPx(me, L);
   const yFor = (s: number) => L.floorY - myH * s;
   const targetY = (tau: number) => yFor(blended(tau, (i) => stretchFor(group, STEPS[i].notes[group.id])));
-  const richAt = (tau: number) => blended(tau, (i) => (STEPS[i].richHint ? 1 : 0));
+  const richAt = (tau: number) => easeCos((tau + LEAD - RICH_FROM * TOTAL + HALF) / (2 * HALF));
 
   // who drives my character: the finger, or (when idle) a ghost hand showing how it works
   const ghost = !holding && now - lastTouch > 3500;
@@ -241,7 +252,7 @@ function frame(now: number) {
       const g = GROUPS[i];
       target = stretchFor(g, STEPS[step].notes[g.id]) * 0.85 + 0.15 + 0.012 * Math.sin(t * 2.1 + a.phase);
       a.open = ease(a.open, 0.45 + 0.08 * Math.sin(t * 6 + a.phase), 6);
-      a.glow = ease(a.glow, STEPS[step].richHint ? 0.35 : 0, 3);
+      a.glow = ease(a.glow, richAt(T) * 0.35, 3);
     }
     const stiff = i === me && holding ? 260 : 140;
     a.vel += (target - a.stretch) * stiff * dt;
@@ -346,25 +357,55 @@ function frame(now: number) {
   ctx.font = font(800, 15 * u);
   ctx.fillText(`${group.character} · ${group.part}`, 16 * u, Math.max(30 * u, 26));
   ctx.textAlign = 'center';
-  ctx.shadowColor = 'rgba(0,0,0,0.5)';
-  ctx.shadowBlur = 14;
-  ctx.font = font(900, 44 * u);
-  ctx.fillText(STEPS[step].label, W / 2, H * 0.14);
-  ctx.shadowBlur = 0;
+  // where we are in the 8-bar loop: one segment per chord (width = its beats), filling as it plays
+  const loop = Math.floor(T / TOTAL);
+  const richNow = loop >= RICH_FROM;
+  const barW = Math.min(W * 0.66, 300 * u);
+  const bx = (W - barW) / 2;
+  const by = H * 0.1;
+  const gap = 3 * u;
+  const inLoop = mod(T, TOTAL);
+  STEPS.forEach((_, i) => {
+    const x = bx + (STARTS[i] / TOTAL) * barW;
+    const w = (BEATS[i] * BEAT * barW) / TOTAL - gap;
+    const fill = Math.min(1, Math.max(0, (inLoop - STARTS[i]) / (BEATS[i] * BEAT)));
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.roundRect(x, by, w, 6 * u, 3 * u);
+    ctx.fill();
+    if (fill > 0) {
+      ctx.fillStyle = richNow ? '#ffd36b' : i === step ? '#fff' : 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.roundRect(x, by, Math.max(6 * u, w * fill), 6 * u, 3 * u);
+      ctx.fill();
+    }
+  });
   // beat dots (fixed tempo)
   const [, start] = bounds(T);
   const beatsIn = BEATS[step];
   const beatNow = Math.floor((T - start) / BEAT);
   for (let b = 0; b < beatsIn; b++) {
     ctx.beginPath();
-    ctx.arc(W / 2 + (b - (beatsIn - 1) / 2) * 16 * u, H * 0.14 + 18 * u, (b === beatNow ? 4.5 : 3) * u, 0, Math.PI * 2);
-    ctx.fillStyle = b <= beatNow ? '#ffd36b' : 'rgba(255,255,255,0.25)';
+    ctx.arc(W / 2 + (b - (beatsIn - 1) / 2) * 16 * u, by + 24 * u, (b === beatNow ? 4.5 : 3) * u, 0, Math.PI * 2);
+    ctx.fillStyle = b <= beatNow ? (richNow ? '#ffd36b' : '#fff') : 'rgba(255,255,255,0.25)';
     ctx.fill();
   }
-  const nextNote = STEPS[(step + 1) % STEPS.length].notes[group.id];
   ctx.font = font(700, 13 * u);
-  ctx.fillStyle = 'rgba(230,220,255,0.7)';
-  ctx.fillText(`다음 ${STEPS[(step + 1) % STEPS.length].label} · 내 음 ${noteName(nextNote, false)}`, W / 2, H * 0.14 + 40 * u);
+  ctx.fillStyle = 'rgba(230,220,255,0.75)';
+  ctx.fillText(`${loop + 1}번째 반복`, W / 2, by - 12 * u);
+  // announce the sideways part during the last bars before it starts, and as it starts
+  const toRich = RICH_FROM * TOTAL - T;
+  if ((toRich > 0 && toRich < BEAT * 8) || (toRich <= 0 && toRich > -BEAT * 8)) {
+    const blink = toRich > 0 ? 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * (BPM / 60)) : 1;
+    ctx.globalAlpha = blink;
+    ctx.fillStyle = '#ffd36b';
+    ctx.font = font(900, 19 * u);
+    ctx.fillText(toRich > 0 ? '다음 반복부터 옆으로도 밀어봐요' : '이제 옆으로 밀어서 더 풍성하게!', W / 2, by + 62 * u);
+    ctx.font = font(900, 22 * u);
+    const sl = ((t * 0.9) % 1) * 16 * u;
+    ctx.fillText('› › ›', W / 2 + sl - 8 * u, by + 90 * u);
+    ctx.globalAlpha = 1;
+  }
 
   // names
   ORDER.forEach((key, i) => {
@@ -488,15 +529,11 @@ function drawRibbon(
       if (x < nowX + 8 || x > W - 6) return;
       const y = targetY(tau);
       const fade = Math.min(1, (W - x) / (W * 0.12)) * Math.min(1, (x - nowX) / (W * 0.08));
-      const up = note > prev;
       ctx.globalAlpha = fade;
       ctx.fillStyle = '#fff';
       ctx.beginPath();
       ctx.arc(x, y, 3.2 * u, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = `800 ${Math.round(13 * u)}px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif`;
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.fillText(`${up ? '↑' : '↓'} ${noteName(note, false)}`, x, up ? y - 16 * u : y + 26 * u);
       ctx.globalAlpha = 1;
     });
   }

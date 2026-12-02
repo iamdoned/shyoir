@@ -12,12 +12,15 @@
       #pick { position: fixed; right: 10px; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 6px; }
       #pick button { border: 0; border-radius: 999px; padding: 6px 11px; background: rgba(255,255,255,0.12); color: #e6dcff; font: 700 12px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; cursor: pointer; }
       #pick button[aria-pressed='true'] { background: #ffd36b; color: #2a2033; }
+      #restart { position: fixed; left: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 34px); border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(255,255,255,0.12); color: #e6dcff; font: 700 12px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; cursor: pointer; }
+      #restart:active { background: #ffd36b; color: #2a2033; }
     </style>
   </head>
   <body>
     <canvas id="scene"></canvas>
     <canvas id="ui"></canvas>
     <div id="pick"></div>
+    <button id="restart" type="button">↺ 처음부터</button>
     <script type="module" src="/src/guide/main.ts"></script>
   </body>
 </html>
