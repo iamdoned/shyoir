@@ -1,12 +1,12 @@
 // Phone guide prototype (시안): the same spotlit stage as the main screen, four characters in a row.
-// You hold your own character; its head follows your finger up and down (Blob Opera–style),
-// and a long, slow "sound wave" ribbon flows in from the right showing where to go next.
-// Sideways drag adds the rich (lower-octave) layer; the ribbon turns gold and widens where the song asks for it.
+// Touch any character and it sings right away (several fingers → several characters). Up/down stretches
+// it to a note (Blob Opera–style); sideways leans it over and adds the rich (lower-octave) layer.
+// The guide is one calm melody line in the touched character's key colour, flowing in from the right,
+// with the odd particle or wisp drifting off it. No note names: the line alone shows where to go.
 //
-// Runs without a server at a fixed tempo, matched to the guitar loop (69 BPM, 8 bars). "처음부터" restarts
-// the song clock — press it on the loop's first downbeat. No note names on screen: the line alone guides.
-// The first passes are plain; from RICH_FROM on, the ribbon turns gold and asks for the sideways push.
-// ?g=1..3 picks the group.
+// Fixed tempo matched to the guitar loop (69 BPM, 8 bars = 27.826 s). "처음부터" restarts the song clock —
+// press it on the loop's first downbeat. From pass RICH_FROM on, the sideways push is asked for.
+// ?g=1..3 first focused character, ?pass=N start on pass N, ?wet=0..1 reverb send.
 import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
 import { GROUPS, STEPS, type GroupDef } from '../shared/score.ts';
@@ -14,34 +14,34 @@ import { AudioHub, ChoirEngine } from '../play/audio.ts';
 
 const ORDER: CharKey[] = ['Bob', 'Tori', 'KeKe', 'Leon'];
 const LEON = 3;
+const SINGERS = GROUPS.length; // ORDER[i] is GROUPS[i] for i < SINGERS
 
 // ---------- timeline (fixed tempo) ----------
-const BPM = 69; // guitar loop: 8 bars = 27.826 s
+const BPM = 69;
 const BEAT = 60 / BPM;
-const BEATS = STEPS.map((s) => (s.bar.includes('½') || STEPS[STEPS.indexOf(s) + 1]?.bar.includes('½') ? 2 : 4));
+const BEATS = STEPS.map((s, i) => (s.bar.includes('½') || STEPS[i + 1]?.bar.includes('½') ? 2 : 4));
 const STARTS: number[] = [];
 BEATS.reduce((acc, b, i) => ((STARTS[i] = acc), acc + b * BEAT), 0);
 const TOTAL = BEATS.reduce((a, b) => a + b, 0) * BEAT;
 /** Loop pass (0-based) from which the sideways / rich layer is asked for. */
 const RICH_FROM = 2;
 const mod = (a: number, n: number) => ((a % n) + n) % n;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 function stepAt(tau: number): number {
   const m = mod(tau, TOTAL);
   let i = STARTS.length - 1;
   while (i > 0 && STARTS[i] > m) i--;
   return i;
 }
-/** Absolute time of the start of the step that contains tau, and of the next one. */
 function bounds(tau: number): [number, number, number] {
   const i = stepAt(tau);
-  const cycle = Math.floor(tau / TOTAL) * TOTAL;
-  const start = cycle + STARTS[i];
+  const start = Math.floor(tau / TOTAL) * TOTAL + STARTS[i];
   return [i, start, start + BEATS[i] * BEAT];
 }
-const LEAD = 0.12; // the line moves a little before the beat, so you arrive on time
-const HALF = 0.55; // half width of a note change, seconds
-const easeCos = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
-/** Value of f(step) at time tau, smoothly blended across step changes. */
+const LEAD = 0.05; // the line turns a hair before the beat
+const HALF = 0.2; // half width of a note change, seconds: a short, smooth turn
+const easeCos = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+/** f(step) at time tau, smoothly blended across step changes. */
 function blended(tau: number, f: (i: number) => number): number {
   const tl = tau + LEAD;
   const [i, start, end] = bounds(tl);
@@ -56,51 +56,40 @@ function blended(tau: number, f: (i: number) => number): number {
   }
   return cur;
 }
+const richAt = (tau: number) => easeCos((tau + LEAD - RICH_FROM * TOTAL + HALF) / (2 * HALF));
 
-// ---------- state ----------
+// ---------- colours: each character's key colour, brightened for a dark stage ----------
+const KEY = ORDER.map((k) => ART[k].light.map((c) => Math.round(40 + c * 215)));
+const rgba = (i: number, a: number, lift = 0) => {
+  const [r, g, b] = KEY[i].map((c) => Math.round(c + (255 - c) * lift));
+  return `rgba(${r},${g},${b},${clamp(a, 0, 1).toFixed(3)})`;
+};
+
+// ---------- audio: one engine per character, all started together ----------
 const params = new URLSearchParams(location.search);
-let me = Math.min(GROUPS.length - 1, Math.max(0, (Number(params.get('g')) || 2) - 1));
-let group: GroupDef = GROUPS[me];
-
 const hub = new AudioHub();
 hub.unlockOnAnyTap();
-let engine: ChoirEngine | null = null;
-let soundReady = false;
-function setGroup(i: number) {
-  me = i;
-  group = GROUPS[i];
-  engine?.stop();
-  soundReady = false;
-  const e = new ChoirEngine(hub, group.notes, group.rich);
-  engine = e;
-  e.load().then(
-    () => {
-      if (engine !== e) return;
-      soundReady = true;
-      if (tapped) e.begin();
-    },
-    (err) => console.warn('audio failed to load', err),
-  );
-  pick.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
-  const url = new URL(location.href);
-  url.searchParams.set('g', String(i + 1));
-  history.replaceState(null, '', url);
-}
+if (params.has('wet')) hub.reverb = Number(params.get('wet'));
+const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, g.rich));
+let audioLoaded = false;
+let tapped = false;
+const startAudio = () => {
+  const at = hub.ctx.currentTime + 0.1;
+  engines.forEach((e) => e.begin(at));
+};
+Promise.all(engines.map((e) => e.load())).then(
+  () => {
+    audioLoaded = true;
+    if (tapped) startAudio();
+  },
+  (err) => console.warn('audio failed to load', err),
+);
 
-const pick = document.getElementById('pick')!;
-GROUPS.forEach((g, i) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = `${g.character} · ${g.part}`;
-  b.onclick = () => setGroup(i);
-  pick.append(b);
-});
-
+// ---------- canvas ----------
 const glCanvas = document.getElementById('scene') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLCanvasElement;
 const ctx = ui.getContext('2d')!;
 const gfx = new StageGL(glCanvas);
-
 let W = 1;
 let H = 1;
 function resize() {
@@ -114,7 +103,6 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
-
 function layout() {
   const slot = W / ORDER.length;
   const floorY = H * 0.82;
@@ -122,68 +110,92 @@ function layout() {
   return { slot, floorY, horizon: H * 0.68, base, x: (i: number) => slot * (i + 0.5) };
 }
 
-// ---------- touch ----------
-let tapped = false;
-let holding: { id: number; x0: number; x: number; y: number } | null = null;
-let lastTouch = -1e9;
-let userRich = 0;
-
-window.addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('#pick, #restart')) return;
-  if (!tapped) {
-    tapped = true;
-    void hub.unlock();
-    void navigator.wakeLock?.request('screen').catch(() => {});
-    if (soundReady) engine?.begin();
-  }
-  holding = { id: e.pointerId, x0: e.clientX, x: e.clientX, y: e.clientY };
-  lastTouch = performance.now();
-});
-window.addEventListener('pointermove', (e) => {
-  if (!holding || e.pointerId !== holding.id) return;
-  holding.x = e.clientX;
-  holding.y = e.clientY;
-  lastTouch = performance.now();
-});
-const release = (e: PointerEvent) => {
-  if (holding && e.pointerId === holding.id) holding = null;
-  lastTouch = performance.now();
+// ---------- guide effects ----------
+interface Spark { x: number; y: number; vx: number; vy: number; life: number }
+/** Motes ride the line in song time, so they flow along with it. */
+interface Mote { tau: number; off: number; size: number; born: number; life: number }
+/** A thin wisp that peels off the line for a moment. */
+interface Wisp { tau: number; span: number; amp: number; phase: number; born: number; life: number }
+const sparks: Spark[] = [];
+const motes: Mote[] = [];
+const wisps: Wisp[] = [];
+let nextWisp = 0;
+const clearEffects = () => {
+  sparks.length = 0;
+  motes.length = 0;
+  wisps.length = 0;
 };
-window.addEventListener('pointerup', release);
-window.addEventListener('pointercancel', release);
+
+// ---------- touch: whichever character you press is yours while you hold it ----------
+interface Hold { gi: number; x0: number; x: number; y: number; at: number }
+const holds = new Map<number, Hold>();
+let focus = clamp((Number(params.get('g')) || 2) - 1, 0, SINGERS - 1);
+let lastTouch = -1e9;
 
 // ---------- characters ----------
-interface Anim { stretch: number; vel: number; open: number; glow: number; blinkAt: number; phase: number }
+interface Anim { stretch: number; vel: number; open: number; glow: number; rich: number; lean: number; blinkAt: number; phase: number }
 const anim: Anim[] = ORDER.map((_, i) => ({
-  stretch: 1, vel: 0, open: 0, glow: 0, blinkAt: performance.now() + 800 + Math.random() * 3000, phase: i * 1.9,
+  stretch: 1, vel: 0, open: 0, glow: 0, rich: 0, lean: 0, blinkAt: performance.now() + 800 + Math.random() * 3000, phase: i * 1.9,
 }));
 let arts: Awaited<ReturnType<StageGL['load']>> = [];
 gfx.load(ORDER.map((k) => ART[k])).then(
   (a) => (arts = a),
   (e) => console.error('character art failed to load', e),
 );
-
 const RANGE = 1.9; // stretch from the lowest to the highest note
 function stretchFor(g: GroupDef, note: number) {
   const n = g.notes.length;
   const k = Math.max(0, g.notes.indexOf(note));
   return n > 1 ? 1 + (k / (n - 1)) * RANGE : 1 + RANGE / 2;
 }
-function heightPx(i: number, L: ReturnType<typeof layout>) {
-  return (arts[i]?.heightO ?? 200) * L.base * ART[ORDER[i]].scale;
-}
+const heightPx = (i: number, L: ReturnType<typeof layout>) => (arts[i]?.heightO ?? 200) * L.base * ART[ORDER[i]].scale;
 
-interface Spark { x: number; y: number; vx: number; vy: number; life: number }
-const sparks: Spark[] = [];
+window.addEventListener('pointerdown', (e) => {
+  if ((e.target as Element | null)?.closest?.('#restart')) return;
+  if (!tapped) {
+    tapped = true;
+    void hub.unlock();
+    void navigator.wakeLock?.request('screen').catch(() => {});
+    if (audioLoaded) startAudio();
+  }
+  const i = clamp(Math.floor(e.clientX / layout().slot), 0, ORDER.length - 1);
+  lastTouch = performance.now();
+  if (i === LEON) {
+    anim[LEON].vel += 2.5; // not singing yet: just a hop
+    return;
+  }
+  holds.set(e.pointerId, { gi: i, x0: e.clientX, x: e.clientX, y: e.clientY, at: lastTouch });
+  if (i !== focus) {
+    focus = i;
+    clearEffects();
+  }
+});
+window.addEventListener('pointermove', (e) => {
+  const h = holds.get(e.pointerId);
+  if (!h) return;
+  h.x = e.clientX;
+  h.y = e.clientY;
+  lastTouch = performance.now();
+});
+const release = (e: PointerEvent) => {
+  holds.delete(e.pointerId);
+  lastTouch = performance.now();
+};
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
+function holdOf(gi: number): Hold | null {
+  let best: Hold | null = null;
+  for (const h of holds.values()) if (h.gi === gi && (!best || h.at > best.at)) best = h;
+  return best;
+}
 
 // ?pass=3 starts on the 3rd pass (to check the sideways part without waiting)
 let t0 = performance.now() - Math.max(0, (Number(params.get('pass')) || 1) - 1) * TOTAL * 1000;
 document.getElementById('restart')!.onclick = () => {
   t0 = performance.now();
-  sparks.length = 0;
+  clearEffects();
 };
-let last = t0;
-setGroup(me);
+let last = performance.now();
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -194,69 +206,60 @@ function frame(now: number) {
   const L = layout();
   const step = stepAt(T);
   const ease = (cur: number, target: number, speed: number) => cur + (target - cur) * Math.min(1, dt * speed);
+  const yFor = (gi: number, s: number) => L.floorY - heightPx(gi, L) * s;
+  const targetY = (gi: number, tau: number) => yFor(gi, blended(tau, (i) => stretchFor(GROUPS[gi], STEPS[i].notes[gi])));
+  const ghost = holds.size === 0 && now - lastTouch > 3500;
+  const pull = L.slot * 0.9; // sideways distance for the full rich layer
 
-  const myH = heightPx(me, L);
-  const yFor = (s: number) => L.floorY - myH * s;
-  const targetY = (tau: number) => yFor(blended(tau, (i) => stretchFor(group, STEPS[i].notes[group.id])));
-  const richAt = (tau: number) => easeCos((tau + LEAD - RICH_FROM * TOTAL + HALF) / (2 * HALF));
-
-  // who drives my character: the finger, or (when idle) a ghost hand showing how it works
-  const ghost = !holding && now - lastTouch > 3500;
-  let wantStretch = 1;
-  let wantRich = 0;
-  if (holding) {
-    const y = Math.min(yFor(1) + 12, Math.max(yFor(1 + RANGE) - 30, holding.y));
-    wantStretch = (L.floorY - y) / myH;
-    wantRich = Math.min(1, Math.abs(holding.x - holding.x0) / (W * 0.22));
-  } else if (ghost) {
-    wantStretch = (L.floorY - targetY(T)) / myH;
-    wantRich = richAt(T) * 0.85;
-  }
-  userRich = ease(userRich, wantRich, 6);
-
-  // sound: nearest note to where the head is
-  if (engine) {
-    let note: number | null = null;
-    if (holding) {
-      let best = Infinity;
-      for (const n of group.notes) {
-        const d = Math.abs(stretchFor(group, n) - wantStretch);
-        if (d < best) (best = d), (note = n);
-      }
-    }
-    engine.set({ note, rich: userRich });
-  }
-
+  // ----- characters -----
+  const singing: boolean[] = [];
   const chars: CharDraw[] = [];
   const spots: Spot[] = [];
   ORDER.forEach((key, i) => {
     const a = anim[i];
     const scale = L.base * ART[key].scale;
-    let target = 1;
-    let lit = 0.55;
-    let intensity = 0.22;
-    if (i === LEON) {
-      target = 1 + 0.025 * Math.sin(t * 1.3);
-      a.open = 0;
-      lit = 0.4;
-      intensity = 0.12;
-    } else if (i === me) {
-      const active = holding || ghost;
-      target = active ? wantStretch : 1 + 0.015 * Math.sin(t * 2);
-      a.open = ease(a.open, active ? 0.75 + 0.1 * Math.sin(t * 7) : 0, 10);
-      a.glow = ease(a.glow, active ? userRich : 0, 5);
-      lit = 1;
-      intensity = active ? 1 : 0.7;
-    } else {
-      // the other teams, singing their own guide notes
+    let target = 1 + 0.015 * Math.sin(t * 1.6 + a.phase);
+    let wantRich = 0;
+    let wantLean = 0;
+    let sing = false;
+    let held = false;
+    if (i !== LEON) {
       const g = GROUPS[i];
-      target = stretchFor(g, STEPS[step].notes[g.id]) * 0.85 + 0.15 + 0.012 * Math.sin(t * 2.1 + a.phase);
-      a.open = ease(a.open, 0.45 + 0.08 * Math.sin(t * 6 + a.phase), 6);
-      a.glow = ease(a.glow, richAt(T) * 0.35, 3);
+      const h = holdOf(i);
+      const hp = heightPx(i, L);
+      if (h) {
+        const y = clamp(h.y, yFor(i, 1 + RANGE) - 30, yFor(i, 1) + 12);
+        target = (L.floorY - y) / hp;
+        const dx = h.x - h.x0;
+        wantRich = Math.min(1, Math.abs(dx) / pull);
+        wantLean = clamp(dx / pull, -1, 1);
+        sing = held = true;
+      } else if (ghost && i === focus) {
+        target = (L.floorY - targetY(i, T)) / hp;
+        wantRich = richAt(T) * 0.85;
+        wantLean = wantRich * (0.8 + 0.2 * Math.sin(t * 0.8));
+        sing = true;
+      }
+      a.rich = ease(a.rich, wantRich, 6);
+      // sound only for real fingers: the nearest note to where the head is
+      let note: number | null = null;
+      if (h) {
+        let best = Infinity;
+        for (const n of g.notes) {
+          const d = Math.abs(stretchFor(g, n) - target);
+          if (d < best) (best = d), (note = n);
+        }
+      }
+      engines[i].set({ note, rich: a.rich });
     }
-    const stiff = i === me && holding ? 260 : 140;
+    singing[i] = sing;
+    a.lean = ease(a.lean, wantLean, 9);
+    a.open = ease(a.open, sing ? 0.65 + 0.25 * a.rich + 0.08 * Math.sin(t * 7 + a.phase) : 0, 10);
+    a.glow = ease(a.glow, sing ? a.rich : 0, 5);
+
+    const stiff = held ? 260 : 140;
     a.vel += (target - a.stretch) * stiff * dt;
-    a.vel *= Math.exp(-(i === me && holding ? 16 : 9) * dt);
+    a.vel *= Math.exp(-(held ? 16 : 9) * dt);
     a.stretch += a.vel * dt;
 
     let blink = 0;
@@ -266,40 +269,62 @@ function frame(now: number) {
       if (since > 0) blink = Math.max(0, 1 - Math.abs(since - 70) / 70);
       if (since > 140) a.blinkAt = now + 2200 + Math.random() * 3800;
     }
-    const x = L.x(i);
+    // Blob Opera–style sideways: the body slides a little and the head leans further
+    const x = L.x(i) + a.lean * L.slot * 0.14;
     const width = arts[i] ? arts[i].widthO * scale : 100;
-    chars.push({ x, y: L.floorY, scale, stretch: a.stretch, sway: Math.sin(t * 1.1 + a.phase) * (0.3 + a.open * 0.4), open: a.open, blink, glow: a.glow, lit });
+    const lit = i === LEON ? 0.4 : sing ? 1 : i === focus ? 0.8 : 0.6;
+    const intensity = i === LEON ? 0.12 : sing ? 1 : i === focus ? 0.45 : 0.22;
+    chars.push({
+      x, y: L.floorY, scale, stretch: a.stretch, sway: a.lean * 2.4 + Math.sin(t * 1.1 + a.phase) * 0.25,
+      open: a.open, blink, glow: a.glow, lit,
+    });
     spots.push({ x, intensity, color: ART[key].light, width: width * 0.62, shadow: (width * 0.45) / Math.sqrt(a.stretch) });
   });
   gfx.render(t, { chars, spots, horizon: L.horizon, floorY: L.floorY, flash: 0 });
 
-  // ---------- overlay ----------
+  // ----- overlay -----
   ctx.clearRect(0, 0, W, H);
   const font = (w: number, px: number) => `${w} ${Math.round(px)}px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif`;
-  const nowX = L.x(me);
-  const headY = yFor(anim[me].stretch);
-  const ringY = targetY(T);
-  const u = W / 390; // design unit
+  const u = W / 390;
+  const f = focus;
+  const nowX = L.x(f);
+  const ringY = targetY(f, T);
+  const headY = yFor(f, anim[f].stretch);
+  const pxPerSec = W * 0.17;
+  const rNow = richAt(T);
 
-  drawRibbon(T, t, nowX, targetY, richAt, u);
+  // spawn effects: a few motes always, more in the rich part; a wisp now and then
+  const ahead = (W - nowX) / pxPerSec;
+  let want = dt * (6 + 22 * rNow + (singing[f] ? 6 : 0));
+  while (want > 0) {
+    if (want >= 1 || Math.random() < want) {
+      motes.push({ tau: T + 0.1 + Math.random() * ahead, off: (Math.random() - 0.5) * (8 + 18 * rNow) * u, size: (0.7 + Math.random() * 1.6) * u, born: t, life: 1.2 + Math.random() * 1.4 });
+    }
+    want -= 1;
+  }
+  if (t > nextWisp) {
+    wisps.push({ tau: T + 0.2 + Math.random() * ahead * 0.7, span: (0.2 + Math.random() * 0.25) * (W / pxPerSec), amp: (7 + Math.random() * 9) * u * (1 + rNow * 0.6), phase: Math.random() * 6.28, born: t, life: 1.6 + Math.random() * 1.2 });
+    nextWisp = t + (rNow > 0.5 ? 0.7 + Math.random() * 1.1 : 1.8 + Math.random() * 2.2);
+  }
+  drawGuide(T, t, f, nowX, pxPerSec, (tau) => targetY(f, tau), u);
 
-  // the ring at "now": where your head should be
-  const active = holding || ghost;
+  // the ring at "now": where the head should be
+  const active = singing[f];
   const match = active && Math.abs(headY - ringY) < 14 * u;
   const pulse = 1 + 0.08 * Math.sin(t * 2 * Math.PI * (BPM / 60));
+  const ringR = 14 * u * pulse;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const ringR = 15 * u * pulse;
-  const glowG = ctx.createRadialGradient(nowX, ringY, 0, nowX, ringY, ringR * 3);
-  glowG.addColorStop(0, match ? 'rgba(255,211,107,0.55)' : 'rgba(220,200,255,0.25)');
-  glowG.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glowG;
+  const halo = ctx.createRadialGradient(nowX, ringY, 0, nowX, ringY, ringR * 3);
+  halo.addColorStop(0, rgba(f, match ? 0.6 : 0.25, match ? 0.3 : 0));
+  halo.addColorStop(1, rgba(f, 0));
+  ctx.fillStyle = halo;
   ctx.beginPath();
   ctx.arc(nowX, ringY, ringR * 3, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   ctx.lineWidth = 2.5 * u;
-  ctx.strokeStyle = match ? '#ffd36b' : 'rgba(255,255,255,0.85)';
+  ctx.strokeStyle = match ? rgba(f, 1, 0.35) : 'rgba(255,255,255,0.8)';
   ctx.beginPath();
   ctx.arc(nowX, ringY, ringR, 0, Math.PI * 2);
   ctx.stroke();
@@ -316,117 +341,125 @@ function frame(now: number) {
     }
     s.x += s.vx * dt;
     s.y += s.vy * dt;
-    ctx.fillStyle = `rgba(255,225,150,${s.life})`;
+    ctx.fillStyle = rgba(f, s.life, 0.5);
     ctx.beginPath();
     ctx.arc(s.x, s.y, 2.2 * u * s.life + 0.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // ghost finger
+  // ghost finger (idle demo)
   if (ghost) {
-    const fx = nowX + userRich * 34 * u;
-    const fy = ringY + 4 * u;
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    const fx = nowX + anim[f].lean * 40 * u;
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
     ctx.beginPath();
-    ctx.arc(fx, fy, 22 * u, 0, Math.PI * 2);
+    ctx.arc(fx, ringY + 4 * u, 22 * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
-  // sideways nudge, shown a moment before the rich part starts
-  const richSoon = Math.max(richAt(T), richAt(T + 1.2));
-  if (active && richSoon > 0.5 && userRich < 0.6) {
-    const a = Math.min(1, (richSoon - 0.5) * 2) * (1 - userRich / 0.6);
+  // sideways nudge beside the ring
+  const richSoon = Math.max(rNow, richAt(T + 1.2));
+  if (active && richSoon > 0.5 && anim[f].rich < 0.6) {
+    const a = Math.min(1, (richSoon - 0.5) * 2) * (1 - anim[f].rich / 0.6);
     const slide = ((t * 0.9) % 1) * 18 * u;
     ctx.globalAlpha = a;
-    ctx.fillStyle = '#ffd36b';
+    ctx.fillStyle = rgba(f, 1, 0.2);
     ctx.textAlign = 'left';
     ctx.font = font(900, 22 * u);
     ctx.fillText('›', nowX + 26 * u + slide, ringY + 8 * u);
     ctx.fillText('›', nowX + 38 * u + slide, ringY + 8 * u);
     ctx.font = font(800, 13 * u);
-    ctx.fillText('옆으로 밀면 더 풍성하게', nowX + 24 * u, ringY + 34 * u);
+    ctx.fillText('옆으로 밀면 더 풍성하게', Math.min(nowX + 24 * u, W - 160 * u), ringY + 34 * u);
     ctx.globalAlpha = 1;
   }
 
-  // header
+  // ----- header -----
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#fff';
   ctx.font = font(800, 15 * u);
-  ctx.fillText(`${group.character} · ${group.part}`, 16 * u, Math.max(30 * u, 26));
-  ctx.textAlign = 'center';
-  // where we are in the 8-bar loop: one segment per chord (width = its beats), filling as it plays
-  const loop = Math.floor(T / TOTAL);
-  const richNow = loop >= RICH_FROM;
-  const barW = Math.min(W * 0.66, 300 * u);
-  const bx = (W - barW) / 2;
-  const by = H * 0.1;
+  ctx.fillStyle = rgba(f, 1, 0.15);
+  ctx.fillText(`${GROUPS[f].character} · ${GROUPS[f].part}`, 16 * u, Math.max(30 * u, 26));
+
+  // the 8 bars as a little melody map of the focused character: each chord a dash at its height
+  const g = GROUPS[f];
+  const barW = Math.min(W * 0.58, 250 * u);
+  const bx = W - 16 * u - barW;
+  const by = 22 * u;
+  const rise = 22 * u;
   const gap = 3 * u;
   const inLoop = mod(T, TOTAL);
+  const segY = (i: number) => {
+    const k = g.notes.indexOf(STEPS[i].notes[f]);
+    return by + rise * (g.notes.length > 1 ? 1 - k / (g.notes.length - 1) : 0.5);
+  };
+  ctx.lineCap = 'round';
   STEPS.forEach((_, i) => {
     const x = bx + (STARTS[i] / TOTAL) * barW;
     const w = (BEATS[i] * BEAT * barW) / TOTAL - gap;
-    const fill = Math.min(1, Math.max(0, (inLoop - STARTS[i]) / (BEATS[i] * BEAT)));
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    ctx.beginPath();
-    ctx.roundRect(x, by, w, 6 * u, 3 * u);
-    ctx.fill();
-    if (fill > 0) {
-      ctx.fillStyle = richNow ? '#ffd36b' : i === step ? '#fff' : 'rgba(255,255,255,0.55)';
+    const y = segY(i);
+    const fill = clamp((inLoop - STARTS[i]) / (BEATS[i] * BEAT), 0, 1);
+    const cur = i === step;
+    if (i < STEPS.length - 1) {
+      ctx.strokeStyle = rgba(f, 0.3);
+      ctx.lineWidth = 1.2 * u;
       ctx.beginPath();
-      ctx.roundRect(x, by, Math.max(6 * u, w * fill), 6 * u, 3 * u);
-      ctx.fill();
+      ctx.moveTo(x + w, y);
+      ctx.lineTo(x + w + gap, segY(i + 1));
+      ctx.stroke();
+    }
+    ctx.lineWidth = (cur ? 6 : 4) * u;
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.stroke();
+    if (fill > 0) {
+      ctx.strokeStyle = rgba(f, cur ? 1 : 0.6, cur ? 0.25 : 0);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.max(1, w * fill), y);
+      ctx.stroke();
     }
   });
-  // beat dots (fixed tempo)
+  // beat dots under the map
   const [, start] = bounds(T);
   const beatsIn = BEATS[step];
   const beatNow = Math.floor((T - start) / BEAT);
   for (let b = 0; b < beatsIn; b++) {
     ctx.beginPath();
-    ctx.arc(W / 2 + (b - (beatsIn - 1) / 2) * 16 * u, by + 24 * u, (b === beatNow ? 4.5 : 3) * u, 0, Math.PI * 2);
-    ctx.fillStyle = b <= beatNow ? (richNow ? '#ffd36b' : '#fff') : 'rgba(255,255,255,0.25)';
+    ctx.arc(bx + barW - (beatsIn - 1 - b) * 13 * u - 3 * u, by + rise + 20 * u, (b === beatNow ? 4 : 2.6) * u, 0, Math.PI * 2);
+    ctx.fillStyle = b <= beatNow ? rgba(f, 1, 0.3) : 'rgba(255,255,255,0.22)';
     ctx.fill();
   }
-  ctx.font = font(700, 13 * u);
-  ctx.fillStyle = 'rgba(230,220,255,0.75)';
-  ctx.fillText(`${loop + 1}번째 반복`, W / 2, by - 12 * u);
-  // announce the sideways part during the last bars before it starts, and as it starts
+
+  // the sideways part: announced just before it starts and as it starts
   const toRich = RICH_FROM * TOTAL - T;
-  if ((toRich > 0 && toRich < BEAT * 8) || (toRich <= 0 && toRich > -BEAT * 8)) {
-    const blink = toRich > 0 ? 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * (BPM / 60)) : 1;
-    ctx.globalAlpha = blink;
-    ctx.fillStyle = '#ffd36b';
+  if (toRich < BEAT * 8 && toRich > -BEAT * 8) {
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = toRich > 0 ? 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * (BPM / 60)) : 1;
+    ctx.fillStyle = rgba(f, 1, 0.2);
     ctx.font = font(900, 19 * u);
-    ctx.fillText(toRich > 0 ? '다음 반복부터 옆으로도 밀어봐요' : '이제 옆으로 밀어서 더 풍성하게!', W / 2, by + 62 * u);
+    ctx.fillText(toRich > 0 ? '곧 옆으로도 밀어봐요' : '이제 옆으로 밀어서 더 풍성하게!', W / 2, H * 0.2);
     ctx.font = font(900, 22 * u);
-    const sl = ((t * 0.9) % 1) * 16 * u;
-    ctx.fillText('› › ›', W / 2 + sl - 8 * u, by + 90 * u);
+    ctx.fillText('› › ›', W / 2 + ((t * 0.9) % 1) * 16 * u - 8 * u, H * 0.2 + 28 * u);
     ctx.globalAlpha = 1;
   }
 
   // names
+  ctx.textAlign = 'center';
   ORDER.forEach((key, i) => {
-    const x = L.x(i);
-    const y = L.floorY + H * 0.06;
     ctx.font = font(800, Math.min(15 * u, L.slot * 0.16));
-    ctx.fillStyle = i === me ? '#fff' : 'rgba(255,255,255,0.45)';
-    ctx.fillText(key, x, y);
-    if (i === me) {
-      ctx.fillStyle = '#ffd36b';
-      ctx.font = font(900, 12 * u);
-      ctx.fillText('▲ 나', x, y + 18 * u);
-    }
+    ctx.fillStyle = singing[i] ? rgba(i, 1, 0.2) : i === focus ? '#fff' : 'rgba(255,255,255,0.45)';
+    ctx.fillText(key, L.x(i), L.floorY + H * 0.06);
   });
 
-  // first-time hint
-  if (!holding) {
+  // hint
+  if (holds.size === 0) {
+    const hy = L.floorY + H * 0.06 + 40 * u;
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = font(800, 16 * u);
-    const hy = L.floorY + H * 0.06 + 46 * u;
-    ctx.fillText(`내 캐릭터를 꾹 누른 채로 빛나는 선을 따라가요`, W / 2, Math.min(H - 34 * u, hy));
+    ctx.fillText('캐릭터를 꾹 누르고 빛나는 선을 따라가요', W / 2, Math.min(H - 34 * u, hy));
     if (!tapped) {
       ctx.fillStyle = 'rgba(255,214,110,0.85)';
       ctx.font = font(700, 13 * u);
@@ -435,106 +468,113 @@ function frame(now: number) {
   }
 }
 
-/** The guide: a bundle of long, slow sine strands braided around the melody line. */
-function drawRibbon(
-  T: number,
-  t: number,
-  nowX: number,
-  targetY: (tau: number) => number,
-  richAt: (tau: number) => number,
-  u: number,
-) {
-  const pxPerSec = W * 0.17;
-  const lambda = W * 0.55; // long wavelength → slow, graceful swells
+/** One calm melody line (barely breathing) plus the odd mote and wisp drifting off it. */
+function drawGuide(T: number, t: number, f: number, nowX: number, pxPerSec: number, lineY: (tau: number) => number, u: number) {
   const x0 = nowX - W * 0.3;
   const x1 = W + 10;
   const STEP_PX = 3;
   const n = Math.ceil((x1 - x0) / STEP_PX) + 1;
   const xs = new Float32Array(n);
-  const cs = new Float32Array(n);
-  const rs = new Float32Array(n);
-  const env = new Float32Array(n);
+  const ys = new Float32Array(n);
+  let rMax = 0;
   for (let k = 0; k < n; k++) {
     const x = x0 + k * STEP_PX;
     const tau = T + (x - nowX) / pxPerSec;
+    const r = richAt(tau);
+    rMax = Math.max(rMax, r);
+    const d = (x - nowX) / W;
+    const env = d >= 0 ? 0.3 + 0.7 * easeCos(d / 0.2) : 0.3;
     xs[k] = x;
-    cs[k] = targetY(tau);
-    rs[k] = richAt(tau);
-    const d = (x - nowX) / W;
-    // pinch into a point at "now", open up toward the future
-    env[k] = d >= 0 ? 0.18 + 0.82 * easeCos(d / 0.22) : 0.18 + 0.4 * easeCos(-d / 0.3);
+    ys[k] = lineY(tau) + (2 + 2.5 * r) * u * env * Math.sin((2 * Math.PI * tau * pxPerSec) / (W * 0.5) + t * 0.6);
   }
-
-  // colour + fade along x, as one gradient shared by every strand
-  const tint = ART[ORDER[me]].light.map((c) => Math.round(150 + c * 105));
-  const grad = ctx.createLinearGradient(x0, 0, x1, 0);
-  for (let s = 0; s <= 12; s++) {
-    const f = s / 12;
-    const x = x0 + f * (x1 - x0);
-    const k = Math.min(n - 1, Math.round((x - x0) / STEP_PX));
+  const fadeX = (x: number) => {
     const d = (x - nowX) / W;
-    const alpha = d < 0 ? Math.max(0, 1 + d / 0.3) * 0.55 : Math.min(1, (1 - f) * 6);
-    const r = rs[k];
-    const col = [0, 1, 2].map((c) => Math.round(tint[c] + ([255, 211, 107][c] - tint[c]) * r));
-    grad.addColorStop(f, `rgba(${col[0]},${col[1]},${col[2]},${alpha.toFixed(3)})`);
-  }
+    return d < 0 ? clamp(1 + d / 0.3, 0, 1) * 0.5 : clamp((x1 - x) / (W * 0.15), 0, 1);
+  };
+  const grad = (alpha: number, lift: number) => {
+    const gr = ctx.createLinearGradient(x0, 0, x1, 0);
+    for (let s = 0; s <= 10; s++) gr.addColorStop(s / 10, rgba(f, alpha * fadeX(x0 + (s / 10) * (x1 - x0)), lift));
+    return gr;
+  };
+  const path = () => {
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) (k ? ctx.lineTo : ctx.moveTo).call(ctx, xs[k], ys[k]);
+  };
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = grad;
-
-  // soft glow along the melody line itself
-  for (const [w, a] of [[22, 0.07], [10, 0.12], [3.5, 0.35]] as const) {
-    ctx.globalAlpha = a;
-    ctx.lineWidth = w * u;
-    ctx.beginPath();
-    for (let k = 0; k < n; k++) (k ? ctx.lineTo : ctx.moveTo).call(ctx, xs[k], cs[k]);
+  const thick = 1 + 0.35 * rMax;
+  for (const [w, a] of [[20, 0.06], [9, 0.14]] as const) {
+    ctx.strokeStyle = grad(a, 0);
+    ctx.lineWidth = w * u * thick;
+    path();
     ctx.stroke();
   }
+  ctx.strokeStyle = grad(0.95, 0.15);
+  ctx.lineWidth = 3 * u * thick;
+  path();
+  ctx.stroke();
+  ctx.strokeStyle = grad(0.5, 0.8);
+  ctx.lineWidth = 1.1 * u;
+  path();
+  ctx.stroke();
 
-  // braided strands
-  const STRANDS = 6;
-  for (let s = 0; s < STRANDS; s++) {
-    const phase = s * 1.05;
-    const ampS = 0.45 + 0.55 * (((s * 0.618) % 1) * 0.7 + 0.3);
-    const drift = t * (s % 2 ? 0.55 : -0.4);
-    ctx.globalAlpha = 0.55 + 0.35 * ((s * 0.37) % 1);
-    ctx.lineWidth = (1.1 + 0.9 * ((s * 0.53) % 1)) * u;
+  // wisps
+  for (let k = wisps.length - 1; k >= 0; k--) {
+    const w = wisps[k];
+    const age = (t - w.born) / w.life;
+    if (age >= 1) {
+      wisps.splice(k, 1);
+      continue;
+    }
+    ctx.strokeStyle = rgba(f, 0.55 * Math.sin(Math.PI * age), 0.3);
+    ctx.lineWidth = 1.2 * u;
     ctx.beginPath();
-    for (let k = 0; k < n; k++) {
-      const world = (T + (xs[k] - nowX) / pxPerSec) * pxPerSec;
-      const amp = (12 + 20 * rs[k] + (xs[k] > nowX - 4 && xs[k] < nowX + W * 0.25 ? userRich * 8 : 0)) * u * env[k] * ampS;
-      const y =
-        cs[k] +
-        amp * Math.sin((2 * Math.PI * world) / lambda + phase + drift) +
-        amp * 0.28 * Math.sin((4 * Math.PI * world) / lambda + phase * 2.1 - drift * 0.7);
-      (k ? ctx.lineTo : ctx.moveTo).call(ctx, xs[k], y);
+    let started = false;
+    for (let s = 0; s <= 40; s++) {
+      const p = s / 40;
+      const tau = w.tau + p * w.span;
+      const x = nowX + (tau - T) * pxPerSec;
+      if (x < nowX + 6 || x > x1 || fadeX(x) <= 0.02) continue;
+      const y = lineY(tau) + w.amp * Math.sin(Math.PI * p) * Math.sin(2 * Math.PI * p * 1.3 + w.phase + age * 2);
+      if (!started) {
+        ctx.moveTo(x, y);
+        started = true;
+      } else ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
+
+  // motes
+  for (let k = motes.length - 1; k >= 0; k--) {
+    const m = motes[k];
+    const age = (t - m.born) / m.life;
+    const x = nowX + (m.tau - T) * pxPerSec;
+    if (age >= 1 || x < nowX - W * 0.3) {
+      motes.splice(k, 1);
+      continue;
+    }
+    ctx.fillStyle = rgba(f, Math.sin(Math.PI * age) * fadeX(x), 0.4);
+    ctx.beginPath();
+    ctx.arc(x, lineY(m.tau) + m.off - age * 8 * u, m.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
-  // beads + note names where the melody moves
+  // a soft bead where the melody turns
   const first = Math.floor((T - 1) / TOTAL) * TOTAL;
-  ctx.textAlign = 'center';
   for (let c = first; c < T + (x1 - nowX) / pxPerSec + TOTAL; c += TOTAL) {
     STEPS.forEach((st, i) => {
-      const prev = STEPS[mod(i - 1, STEPS.length)].notes[group.id];
-      const note = st.notes[group.id];
-      if (note === prev) return;
-      const tau = c + STARTS[i] + 0.25;
+      if (st.notes[f] === STEPS[mod(i - 1, STEPS.length)].notes[f]) return;
+      const tau = c + STARTS[i] + HALF;
       const x = nowX + (tau - T) * pxPerSec;
       if (x < nowX + 8 || x > W - 6) return;
-      const y = targetY(tau);
-      const fade = Math.min(1, (W - x) / (W * 0.12)) * Math.min(1, (x - nowX) / (W * 0.08));
-      ctx.globalAlpha = fade;
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = rgba(f, 0.9 * fadeX(x) * clamp((x - nowX) / (W * 0.08), 0, 1), 0.6);
       ctx.beginPath();
-      ctx.arc(x, y, 3.2 * u, 0, Math.PI * 2);
+      ctx.arc(x, lineY(tau), 3 * u, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 1;
     });
   }
 }

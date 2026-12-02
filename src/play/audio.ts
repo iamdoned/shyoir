@@ -17,10 +17,34 @@ const ATTACK = 0.35; // seconds to fade in when the finger lands
 const RELEASE = 0.9; // seconds to fade out when the finger lifts
 const RICH_LEVEL = 0.75;
 
+const REVERB_SECONDS = 2.6;
+const REVERB_WET = 0.35;
+
+/** Synthetic hall: decaying stereo noise that darkens as it fades (no audio file needed). */
+function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const pre = Math.round(sr * 0.02);
+  const len = Math.round(sr * seconds);
+  const ir = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    let lp = 0;
+    for (let i = pre; i < len; i++) {
+      const t = (i - pre) / (len - pre);
+      const x = (Math.random() * 2 - 1) * Math.exp(-6.9 * t); // -60 dB at the end
+      lp += (0.85 - 0.7 * t) * (x - lp); // high end dies faster than the body
+      d[i] = lp;
+    }
+  }
+  return ir;
+}
+
 /** One AudioContext (+ output chain) shared by every engine on the page. */
 export class AudioHub {
   readonly ctx: AudioContext;
+  /** Engines connect here: dry + reverb → compressor → speaker. */
   readonly out: AudioNode;
+  private wet: GainNode;
 
   constructor() {
     // iOS 16.4+: play even when the ring/silent switch is on.
@@ -31,7 +55,14 @@ export class AudioHub {
     comp.threshold.value = -12;
     comp.ratio.value = 4;
     comp.connect(this.ctx.destination);
-    this.out = comp;
+    const bus = this.ctx.createGain();
+    bus.connect(comp);
+    const verb = this.ctx.createConvolver();
+    verb.buffer = makeImpulse(this.ctx, REVERB_SECONDS);
+    this.wet = this.ctx.createGain();
+    this.wet.gain.value = REVERB_WET;
+    bus.connect(verb).connect(this.wet).connect(comp);
+    this.out = bus;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') void this.unlock();
     });
@@ -39,6 +70,14 @@ export class AudioHub {
 
   get running() {
     return this.ctx.state === 'running';
+  }
+
+  /** Reverb send level (0 = dry). */
+  get reverb() {
+    return this.wet.gain.value;
+  }
+  set reverb(v: number) {
+    this.wet.gain.setTargetAtTime(Math.max(0, v), this.ctx.currentTime, 0.05);
   }
 
   /** Call from a user gesture. Safe to call repeatedly. */
