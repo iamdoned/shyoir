@@ -36,7 +36,7 @@
   - 그룹 A = Bob(그룹 1), B = Tori(그룹 2), C = KeKe(그룹 3). mid = 그 음(Logic 옥타브 3), low = 한 옥타브 아래(풍성 레이어).
   - `npm run audio`(= `scripts/import-voices.ts`)가 모노 → 양끝 0.12초 trim → 0.3초 equal-power 크로스페이드 루프 → 48k→24k → RMS -16dB 정규화해서 `public/audio/voice/<MIDI>.wav`로 만든다(git 제외, dev/build 때 자동).
   - 실제 녹음이 없는 음만 `gen-voices.ts`의 임시 합성음으로 채운다.
-  - 예전 MIDI에 있던 그룹 A(Bob)의 A2 추가음은 지금 파일 구성에 없다(Bob의 풍성 레이어 = C#2/D2). 넣을지 미정.
+  - Bob의 풍성 레이어는 C#2/D2만(예전 MIDI의 A2 추가음은 넣지 않기로 2026-12-02 결정).
 - 화성 테스트: `/test.html` — 폰 한 대로 세 그룹을 악보대로 동시에 재생, "다음"은 서버를 통해 무대와 동기화.
 - 폰 화면에는 시작 화면(캐릭터 소개)이 없다. 음원은 접속하자마자 받아두고, 첫 탭이 소리를 켠다(iOS는 탭이 있어야 소리가 남).
 
