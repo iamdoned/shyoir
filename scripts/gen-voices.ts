@@ -1,12 +1,12 @@
-// Generates placeholder "ah" choir loops (one WAV per MIDI pitch) into public/audio/voice/.
+// Generates placeholder "ah" choir loops (one WAV per file in allFiles(), e.g. choir/62.wav) into public/audio/voice/.
 // Real recordings (voice/, see import-voices.ts) take priority; this only fills gaps.
 //
 // Every component (pitch, detune, vibrato, shimmer) is a whole number of cycles over
 // LOOP_SECONDS, so each file loops with no click and all files stay phase-aligned.
 
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { allPitches } from '../src/shared/score.ts';
+import { dirname, resolve } from 'node:path';
+import { allFiles } from '../src/shared/score.ts';
 
 const SR = 22050;
 const LOOP_SECONDS = 4;
@@ -82,13 +82,13 @@ function wav(samples: Float32Array): Buffer {
 
 // --if-missing: only fill pitches that have no file yet (real recordings from import-voices win)
 const ifMissing = process.argv.includes('--if-missing');
-const pitches = allPitches().filter((m) => !ifMissing || !existsSync(resolve(OUT, `${m}.wav`)));
-if (!pitches.length) {
+const files = allFiles().filter((f) => !ifMissing || !existsSync(resolve(OUT, `${f}.wav`)));
+if (!files.length) {
   console.log('voices: all present, skipping placeholders');
   process.exit(0);
 }
-mkdirSync(OUT, { recursive: true });
-for (const m of pitches) {
-  writeFileSync(resolve(OUT, `${m}.wav`), wav(render(m)));
-  console.log(`voices: placeholder ${m}.wav`);
+for (const f of files) {
+  mkdirSync(dirname(resolve(OUT, `${f}.wav`)), { recursive: true });
+  writeFileSync(resolve(OUT, `${f}.wav`), wav(render(Number(f.split('/').pop()))));
+  console.log(`voices: placeholder ${f}.wav`);
 }

@@ -22,7 +22,8 @@ export interface GroupCrowd {
 export type ClientMsg =
   | { t: 'hello'; role: Role; clientId: string; group?: number }
   | ({ t: 'input' } & PlayerInput)
-  | { t: 'step'; index: number }
+  /** pass: sent by the leader page (it follows the song itself); otherwise the server counts. */
+  | { t: 'step'; index: number; pass?: number }
   /** Which groups may sing (admin/stage only). */
   | { t: 'groups'; active: boolean[] };
 

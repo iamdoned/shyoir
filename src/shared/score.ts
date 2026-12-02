@@ -11,7 +11,7 @@ export interface GroupDef {
   part: string;
   /** Notes this group can choose from, low → high. */
   notes: number[];
-  /** "Rich" layer added under each note when the player drags sideways. */
+  /** Lower octave (choir set) mixed in under each note when the player drags sideways. */
   rich: Record<number, number[]>;
 }
 
@@ -84,12 +84,48 @@ export function noteName(midi: number, withOctave = true): string {
   return withOctave ? `${n}${Math.floor(midi / 12) - 2}` : n;
 }
 
-/** Every pitch a client might need to load. */
-export function allPitches(): number[] {
-  const s = new Set<number>();
-  for (const g of GROUPS) {
-    g.notes.forEach((n) => s.add(n));
-    Object.values(g.rich).flat().forEach((n) => s.add(n));
+// ---------- voices ----------
+// Two recorded sets (public/audio/voice/<set>/<MIDI>.wav, made by scripts/import-voices.ts).
+// Each phone sings in one of them, picked at random, so the room hears a blend. Pushing sideways
+// mixes in the rest: the other set on the same note, the choir an octave below, the boys an octave up.
+export type VoiceSet = 'choir' | 'boys';
+export const VOICE_SETS: VoiceSet[] = ['choir', 'boys'];
+
+export interface Layer {
+  /** "<set>/<MIDI>" */
+  file: string;
+  /** Level at full sideways (1 = as loud as the main voice). */
+  level: number;
+}
+export interface VoicePlan {
+  main: Record<number, string>;
+  rich: Record<number, Layer[]>;
+}
+
+export function voicePlan(g: GroupDef, voice: VoiceSet): VoicePlan {
+  const other = voice === 'choir' ? 'boys' : 'choir';
+  const main: VoicePlan['main'] = {};
+  const rich: VoicePlan['rich'] = {};
+  for (const n of g.notes) {
+    main[n] = `${voice}/${n}`;
+    rich[n] = [
+      { file: `${other}/${n}`, level: 0.65 },
+      ...(g.rich[n] ?? []).map((m) => ({ file: `choir/${m}`, level: 0.7 })),
+      { file: `boys/${n + 12}`, level: 0.3 },
+    ];
   }
-  return [...s].sort((a, b) => a - b);
+  return { main, rich };
+}
+
+/** Every file a client might need to load. */
+export function allFiles(): string[] {
+  const s = new Set<string>();
+  for (const g of GROUPS) {
+    for (const v of VOICE_SETS) {
+      const p = voicePlan(g, v);
+      Object.values(p.main).forEach((f) => s.add(f));
+      Object.values(p.rich).flat().forEach((l) => s.add(l.file));
+    }
+  }
+  return [...s].sort();
 }

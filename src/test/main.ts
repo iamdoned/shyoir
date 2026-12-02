@@ -3,8 +3,8 @@
 import './style.css';
 import { connect } from '../common/net.ts';
 import { mountControls } from '../common/controls.ts';
-import { AudioHub, ChoirEngine } from '../play/audio.ts';
-import { GROUPS, STEPS, noteName } from '../shared/score.ts';
+import { AudioHub, ChoirEngine, pickVoice } from '../play/audio.ts';
+import { GROUPS, STEPS, noteName, voicePlan } from '../shared/score.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -15,10 +15,11 @@ let richMode: RichMode = 'score';
 const enabled = GROUPS.map(() => true);
 
 const hub = new AudioHub();
-const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, g.rich));
+const voice = pickVoice();
+const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, voicePlan(g, voice)));
 
 // ---------- loading ----------
-const total = engines.reduce((s, e) => s + e.pitches.length, 0);
+const total = engines.reduce((s, e) => s + e.mainFiles.length, 0);
 let loaded = 0;
 const playBtn = $<HTMLButtonElement>('play');
 Promise.all(engines.map((e) => e.load(() => (playBtn.textContent = `소리 불러오는 중 ${++loaded}/${total}`)))).then(

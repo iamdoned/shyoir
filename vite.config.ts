@@ -19,6 +19,7 @@ export default defineConfig({
         admin: resolve(import.meta.dirname, 'admin.html'),
         test: resolve(import.meta.dirname, 'test.html'),
         guide: resolve(import.meta.dirname, 'guide.html'),
+        follow: resolve(import.meta.dirname, 'follow.html'),
       },
     },
   },

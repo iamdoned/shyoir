@@ -3,8 +3,8 @@
 // song clock — press it on the loop's first downbeat.
 // ?live: follow the helper's "next" presses through the server instead (elastic tempo), like the show.
 // ?g=1..3 first focused character, ?pass=N start on pass N, ?wet=0..1 reverb send.
-import { GROUPS } from '../shared/score.ts';
-import { AudioHub, ChoirEngine } from '../play/audio.ts';
+import { GROUPS, voicePlan } from '../shared/score.ts';
+import { AudioHub, ChoirEngine, pickVoice } from '../play/audio.ts';
 import { connect } from '../common/net.ts';
 import { ElasticClock, FixedClock } from './clock.ts';
 import { mountGuide } from './view.ts';
@@ -15,7 +15,8 @@ const LIVE = params.has('live');
 const hub = new AudioHub();
 hub.unlockOnAnyTap();
 if (params.has('wet')) hub.reverb = Number(params.get('wet'));
-const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, g.rich));
+const voice = pickVoice();
+const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, voicePlan(g, voice)));
 let audioLoaded = false;
 let tapped = false;
 const startAudio = () => {

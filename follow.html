@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0b1c" />
+    <title>shyoir · 도우미 화면</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b1c; overscroll-behavior: none; }
+      body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font: 700 12px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; }
+      #scene, #ui { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      #bar { position: fixed; left: 10px; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; }
+      #restart { border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(255,255,255,0.12); color: #e6dcff; font: inherit; cursor: pointer; }
+      #restart:active { background: #ffd36b; color: #2a2033; }
+      #status { color: rgba(255,255,255,0.75); }
+      #conn { width: 8px; height: 8px; border-radius: 50%; background: #ff5a5a; }
+      #conn.on { background: #5ee08a; }
+      #conn[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <canvas id="ui"></canvas>
+    <div id="bar">
+      <span id="conn" hidden title="서버 연결"></span>
+      <button id="restart" type="button">↺ 처음부터</button>
+      <span id="status"></span>
+    </div>
+    <script type="module" src="/src/follow/main.ts"></script>
+  </body>
+</html>

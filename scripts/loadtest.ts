@@ -8,7 +8,7 @@
 // Reports: how many stayed connected, how fast every phone saw each "next" press, how fast the audio
 // arrived, and how much CPU the server burned (from /api/stats) — compare that with a free instance.
 import WebSocket from 'ws';
-import { GROUPS, STEPS } from '../src/shared/score.ts';
+import { GROUPS, STEPS, VOICE_SETS, voicePlan } from '../src/shared/score.ts';
 import type { ClientMsg, ServerMsg } from '../src/shared/protocol.ts';
 
 const args = process.argv.slice(2);
@@ -97,9 +97,9 @@ async function phone(id: number) {
     if (msg.t === 'welcome' && msg.group !== null && group === null) {
       group = msg.group;
       if (ASSETS) {
-        const g = GROUPS[group];
-        const pitches = [...new Set([...g.notes, ...Object.values(g.rich).flat()])];
-        void fetchAll(pitches.map((m) => `${BASE}/audio/voice/${m}.wav`));
+        const p = voicePlan(GROUPS[group], VOICE_SETS[Math.floor(Math.random() * VOICE_SETS.length)]);
+        const files = [...new Set([...Object.values(p.main), ...Object.values(p.rich).flat().map((l) => l.file)])];
+        void fetchAll(files.map((f) => `${BASE}/audio/voice/${f}.wav`));
       }
     }
     if (msg.t === 'step') {

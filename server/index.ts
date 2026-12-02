@@ -105,7 +105,8 @@ function handle(c: Client, msg: ClientMsg) {
       const i = Math.round(msg.index);
       if (!Number.isInteger(i)) return;
       const next = ((i % STEPS.length) + STEPS.length) % STEPS.length;
-      if (next === 0 && stepIndex === STEPS.length - 1) pass++;
+      if (typeof msg.pass === 'number' && Number.isInteger(msg.pass) && msg.pass >= 0) pass = msg.pass; // the leader page counts itself
+      else if (next === 0 && stepIndex === STEPS.length - 1) pass++;
       else if (next === 0) pass = 0; // jumped back to the top: a fresh start
       stepIndex = next;
       broadcast({ t: 'step', index: stepIndex, pass });
@@ -149,6 +150,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse) {
   else if (path === '/admin') path = '/admin.html';
   else if (path === '/test') path = '/test.html';
   else if (path === '/guide') path = '/guide.html';
+  else if (path === '/follow') path = '/follow.html';
   const file = normalize(join(DIST, path));
   if (!file.startsWith(DIST)) return void res.writeHead(403).end();
   try {

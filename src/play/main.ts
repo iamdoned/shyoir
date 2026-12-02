@@ -1,11 +1,12 @@
 // Audience phone: the stage with four characters; this phone's character (assigned by the server) sings
 // while a finger is down anywhere on the screen. The guide line follows the helper's "next" presses
 // (ElasticClock), so it keeps up when the live guitar speeds up or slows down.
-// ?g=1..3 forces a group (testing). ?wet=0..1 reverb send.
+// The voice (choir / boys) is picked at random per phone; sideways mixes in the other one.
+// ?g=1..3 forces a group (testing). ?voice=choir|boys forces a voice. ?wet=0..1 reverb send.
 import './style.css';
 import { connect } from '../common/net.ts';
-import { GROUPS, type GroupDef } from '../shared/score.ts';
-import { AudioHub, ChoirEngine } from './audio.ts';
+import { GROUPS, voicePlan, type GroupDef } from '../shared/score.ts';
+import { AudioHub, ChoirEngine, pickVoice } from './audio.ts';
 import { ElasticClock } from '../guide/clock.ts';
 import { mountGuide, type Overlay } from '../guide/view.ts';
 
@@ -67,7 +68,7 @@ function setGroup(g: GroupDef) {
   }
   group = g;
   $('boot').hidden = true;
-  const e = new ChoirEngine(hub, g.notes, g.rich);
+  const e = new ChoirEngine(hub, g.notes, voicePlan(g, pickVoice()));
   engine = e;
   e.load((n, total) => (loadText = `소리 불러오는 중 ${n}/${total}`)).then(
     () => {

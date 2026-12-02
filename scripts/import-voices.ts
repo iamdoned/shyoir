@@ -1,14 +1,17 @@
-// Turns the recorded choir loops in voice/ into the files the phones play (public/audio/voice/<MIDI>.wav).
+// Turns the recorded loops in voice/ into the files the phones play (public/audio/voice/<set>/<MIDI>.wav).
 //
-// Source names: <group>_<register>_<note>.wav, e.g. A_mid_D.wav, B_low_F#.wav
-//   group     A = Bob (group 1), B = Tori (group 2), C = KeKe (group 3)
-//   register  mid = the note itself (octave 3 in Logic, C3 = MIDI 60), low = one octave below (rich layer)
+// Two voice sets (each phone gets one at random; pushing sideways mixes in the other — see voicePlan()):
+//   choir  <group>_<register>_<note>.wav, e.g. A_mid_D.wav, B_low_F#.wav
+//            group     A = Bob (group 1), B = Tori (group 2), C = KeKe (group 3)
+//            register  mid = the note itself (octave 3 in Logic, C3 = MIDI 60), low = one octave below
+//   boys   boys_<register>_<note>.wav, e.g. boys_low_D.wav
+//            register  low = octave 3 (C#3–B3, the notes themselves), high = one octave up
 //
 // Each file is: mixed to mono, trimmed a little at both ends (in case of fades), looped with an
 // equal-power crossfade so the seam can't click, resampled 48k → 24k, and normalised to the same
 // loudness. Every output has the same length so a group's loops stay in step.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const SRC = resolve(import.meta.dirname, '../voice');
@@ -122,19 +125,23 @@ function normalise(x: Float32Array) {
   return 20 * Math.log10(g);
 }
 
+/** Source file name → voice set + MIDI pitch. */
+function parse(f: string): { set: string; midi: number } | null {
+  let m = /^[ABC]_(low|mid)_([A-G]#?)\.wav$/i.exec(f);
+  if (m) return { set: 'choir', midi: (m[1].toLowerCase() === 'mid' ? 60 : 48) + PC[m[2].toUpperCase()] };
+  m = /^boys_(low|high)_([A-G]#?)\.wav$/i.exec(f);
+  if (m) return { set: 'boys', midi: (m[1].toLowerCase() === 'low' ? 60 : 72) + PC[m[2].toUpperCase()] };
+  return null;
+}
 const files = readdirSync(SRC)
-  .map((f) => ({ f, m: /^([ABC])_(low|mid)_([A-G]#?)\.wav$/i.exec(f) }))
-  .filter((e) => e.m);
+  .map((f) => ({ f, p: parse(f) }))
+  .filter((e) => e.p);
 if (!files.length) {
   console.log('voices: no recordings in voice/, skipping');
   process.exit(0);
 }
 
-const sources = files.map(({ f, m }) => {
-  const [, , register, note] = m!;
-  const midi = (register.toLowerCase() === 'mid' ? 60 : 48) + PC[note.toUpperCase()];
-  return { f, midi, ...readWav(resolve(SRC, f)) };
-});
+const sources = files.map(({ f, p }) => ({ f, ...p!, ...readWav(resolve(SRC, f)) }));
 const sr = sources[0].sr;
 if (sources.some((s) => s.sr !== sr)) throw new Error('all recordings must share one sample rate');
 // one common loop length (even, so halving is exact)
@@ -142,7 +149,10 @@ const shortest = Math.min(...sources.map((s) => s.x.length));
 const len = 2 * Math.floor((shortest - 2 * Math.round(TRIM_S * sr) - Math.round(XFADE_S * sr)) / 2);
 
 mkdirSync(OUT, { recursive: true });
+// older builds wrote <MIDI>.wav straight into OUT
+for (const f of readdirSync(OUT, { withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.wav'))) rmSync(resolve(OUT, f.name));
 for (const s of sources) {
+  mkdirSync(resolve(OUT, s.set), { recursive: true });
   let y = makeLoop(s.x, sr, len);
   let outSr = sr;
   if (sr >= 44100) {
@@ -150,6 +160,6 @@ for (const s of sources) {
     outSr = sr / 2;
   }
   const gain = normalise(y);
-  writeWav(resolve(OUT, `${s.midi}.wav`), y, outSr);
-  console.log(`voices: ${s.f.padEnd(14)} → ${s.midi}.wav  (${(y.length / outSr).toFixed(2)}s @ ${outSr}Hz, ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}dB)`);
+  writeWav(resolve(OUT, s.set, `${s.midi}.wav`), y, outSr);
+  console.log(`voices: ${s.f.padEnd(17)} → ${s.set}/${s.midi}.wav  (${(y.length / outSr).toFixed(2)}s @ ${outSr}Hz, ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}dB)`);
 }
