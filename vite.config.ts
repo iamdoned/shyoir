@@ -17,6 +17,7 @@ export default defineConfig({
         play: resolve(import.meta.dirname, 'index.html'),
         stage: resolve(import.meta.dirname, 'stage.html'),
         admin: resolve(import.meta.dirname, 'admin.html'),
+        test: resolve(import.meta.dirname, 'test.html'),
       },
     },
   },

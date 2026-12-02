@@ -32,11 +32,13 @@
 - 진행·그룹별 음: [src/shared/score.ts](src/shared/score.ts). 원본은 작성자의 MIDI 캡처(gr01~03, `ref_image/`, git 제외).
 - 음 표기는 **Logic 기준(C3 = MIDI 60)**.
 - 그룹 1(Tori)의 풍성 레이어(E2/F#2/G2)는 MIDI에 없던 임의 추가 — 유지 여부 미정.
-- 현재 소리는 `scripts/gen-voices.ts`가 만드는 임시 합성음(`public/audio/voice/<MIDI>.wav`, git 제외, `npm run dev`가 없으면 자동 생성).
-- **실제 루프는 작성자가 직접 제작**: 기본 음 7개(C#3 D3 E3 F#3 G3 A3 B3) + 쌓이는 음 5개(A2 B2 E2 F#2 G2), 각각 별도 파일.
-  - 모든 파일 같은 길이(8초 권장), 끊김 없는 루프, 비슷한 음량, A=440, WAV, 파일명은 Logic 표기(`F#3.wav`).
-  - 받으면 MIDI 번호 파일명으로 변환해 넣는 스크립트가 필요.
-  - 폰 스피커는 E2 같은 저음 기음을 거의 못 냄 → A2 하나로 먼저 들어보고 확정.
+- **실제 음원 적용됨**: 작성자가 만든 루프가 `voice/`에 있다(git 포함). 이름은 `<그룹>_<low|mid>_<음>.wav`
+  - 그룹 A = Bob(그룹 1), B = Tori(그룹 2), C = KeKe(그룹 3). mid = 그 음(Logic 옥타브 3), low = 한 옥타브 아래(풍성 레이어).
+  - `npm run audio`(= `scripts/import-voices.ts`)가 모노 → 양끝 0.12초 trim → 0.3초 equal-power 크로스페이드 루프 → 48k→24k → RMS -16dB 정규화해서 `public/audio/voice/<MIDI>.wav`로 만든다(git 제외, dev/build 때 자동).
+  - 실제 녹음이 없는 음만 `gen-voices.ts`의 임시 합성음으로 채운다.
+  - 예전 MIDI에 있던 그룹 A(Bob)의 A2 추가음은 지금 파일 구성에 없다(Bob의 풍성 레이어 = C#2/D2). 넣을지 미정.
+- 화성 테스트: `/test.html` — 폰 한 대로 세 그룹을 악보대로 동시에 재생, "다음"은 서버를 통해 무대와 동기화.
+- 폰 화면에는 시작 화면(캐릭터 소개)이 없다. 음원은 접속하자마자 받아두고, 첫 탭이 소리를 켠다(iOS는 탭이 있어야 소리가 남).
 
 ## 남은 일 (12/9까지)
 

@@ -1,0 +1,31 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; background: #1b1630; color: #f3efff; }
+body { font-family: -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+main { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { margin: 0; font-size: 22px; display: flex; align-items: center; }
+header a { color: #ffd36b; font-weight: 700; text-decoration: none; }
+#conn { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #e25555; margin-right: 10px; }
+#conn.on { background: #4cd07d; }
+.sub { margin: 0; font-size: 14px; color: #b9b0d6; line-height: 1.5; }
+#play { min-height: 72px; border: 0; border-radius: 20px; font: 800 22px inherit; font-family: inherit; color: #1b1630; background: #ffd36b; }
+#play:disabled { opacity: 0.6; }
+#play[aria-pressed='true'] { background: #f3efff; }
+#now { background: #2a2346; border-radius: 20px; padding: 16px; }
+.chord { display: flex; align-items: baseline; gap: 12px; }
+.chord b { font-size: 48px; line-height: 1; }
+.chord span { color: #b9b0d6; font-weight: 600; }
+#voices { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#voices li { border-radius: 14px; padding: 10px; background: color-mix(in srgb, var(--c) 35%, #2a2346); }
+#voices li.off { opacity: 0.35; }
+#voices .who { font-size: 13px; font-weight: 700; opacity: 0.85; }
+#voices .n { font-size: 24px; font-weight: 800; margin-top: 2px; }
+#voices .low { font-size: 13px; color: #ffd36b; min-height: 1.2em; }
+.row { display: flex; flex-direction: column; gap: 8px; }
+.lbl { font-size: 14px; font-weight: 700; color: #b9b0d6; }
+.seg { display: flex; gap: 8px; flex-wrap: wrap; }
+.seg button { flex: 1; min-height: 46px; border: 2px solid #4a4070; border-radius: 14px; background: transparent; color: #f3efff; font: 700 16px inherit; font-family: inherit; }
+.seg button[aria-pressed='true'] { background: #f3efff; color: #1b1630; border-color: #f3efff; }
+#panel { color: #2b2118; }
+#panel .ctl-next { min-height: 120px; }

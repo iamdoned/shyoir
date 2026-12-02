@@ -7,13 +7,14 @@
     "node": ">=22"
   },
   "scripts": {
+    "audio": "tsx scripts/import-voices.ts && tsx scripts/gen-voices.ts --if-missing",
     "gen:voices": "tsx scripts/gen-voices.ts",
-    "dev": "npm run gen:voices -- --if-missing && concurrently -k -n server,web -c blue,green \"tsx watch server/index.ts\" \"vite --host\"",
-    "build": "npm run gen:voices -- --if-missing && tsc --noEmit && vite build",
+    "dev": "npm run audio && concurrently -k -n server,web -c blue,green \"tsx watch server/index.ts\" \"vite --host\"",
+    "build": "npm run audio && tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base ./ --outDir dist-demo",
     "start": "tsx server/index.ts --prod",
     "typecheck": "tsc --noEmit",
-    "setup": "npm ci && npm run gen:voices",
-    "build:demo": "tsc --noEmit && vite build --mode demo --base ./ --outDir dist-demo"
+    "setup": "npm ci && npm run audio"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

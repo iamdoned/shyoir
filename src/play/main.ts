@@ -2,7 +2,7 @@ import './style.css';
 import { connect } from '../common/net.ts';
 import { drawCharacter, type Kind } from '../common/character.ts';
 import { GROUPS, STEPS, noteName, type GroupDef } from '../shared/score.ts';
-import { ChoirEngine } from './audio.ts';
+import { AudioHub, ChoirEngine } from './audio.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const pad = $<HTMLCanvasElement>('pad');
@@ -61,46 +61,30 @@ function pushState(force = false) {
 // keep the server in sync even if a throttled update was dropped
 setInterval(() => pushState(true), 1000);
 
-// ---------- group / start screen ----------
+// ---------- group + audio (no start screen: sound loads right away, the first tap unlocks it) ----------
+const hub = new AudioHub();
+hub.unlockOnAnyTap();
+let loadText = '서버 연결 중…';
+
 function setGroup(g: GroupDef) {
+  if (group?.id === g.id) return;
   group = g;
   document.documentElement.style.setProperty('--group', g.color);
   document.documentElement.style.setProperty('--group-dark', g.colorDark);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', g.colorDark);
   $('who').textContent = `${g.character} · ${g.name}`;
-  const go = $<HTMLButtonElement>('go');
-  if (!engine) {
-    go.disabled = false;
-    go.textContent = '터치해서 시작';
-  }
-  $('start-title').textContent = `당신은 ${g.character} 팀!`;
-  $('start-sub').textContent = `${g.name} · 화면을 누른 채로 위아래로 움직여 노래해요`;
-  const hero = $<HTMLCanvasElement>('hero');
-  const h = hero.getContext('2d')!;
-  h.clearRect(0, 0, hero.width, hero.height);
-  drawCharacter(h, {
-    x: 120, ground: 215, size: 150, color: g.color, colorDark: g.colorDark,
-    kind: g.character as Kind, mouth: 0.5, stretch: 1, blink: 0,
-  });
+  engine?.stop();
+  const e = new ChoirEngine(hub, g.notes, g.rich);
+  engine = e;
+  loadText = '소리 불러오는 중…';
+  e.load((n, total) => (loadText = `소리 불러오는 중 ${n}/${total}`)).then(
+    () => (loadText = ''),
+    (err) => {
+      console.error(err);
+      loadText = '소리를 불러오지 못했어요. 새로고침 해주세요.';
+    },
+  );
 }
-
-$('go').addEventListener('click', async () => {
-  if (!group) return;
-  const btn = $<HTMLButtonElement>('go');
-  btn.disabled = true;
-  btn.textContent = '준비 중…';
-  try {
-    engine = new ChoirEngine(group.notes, group.rich);
-    await engine.start((n, total) => ($('progress').textContent = `소리 불러오는 중 ${n}/${total}`));
-    $('start').classList.add('hidden');
-    void keepAwake();
-  } catch (e) {
-    console.error(e);
-    btn.disabled = false;
-    btn.textContent = '다시 시도';
-    $('progress').textContent = '소리를 켜지 못했어요. 다시 눌러주세요.';
-  }
-});
 
 // ---------- auto toggle ----------
 $('auto').addEventListener('click', () => {
@@ -120,10 +104,7 @@ async function keepAwake() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && engine) {
-    void engine.resume();
-    if (!wakeLock) void keepAwake();
-  }
+  if (document.visibilityState === 'visible' && engine?.playing && !wakeLock) void keepAwake();
 });
 
 // ---------- touch ----------
@@ -156,7 +137,12 @@ function updateFinger(x: number, y: number) {
 }
 
 pad.addEventListener('pointerdown', (e) => {
-  if (pointerId !== null || !engine) return;
+  if (pointerId !== null || !engine?.loaded) return;
+  if (!engine.playing) {
+    void hub.unlock();
+    engine.begin();
+    void keepAwake();
+  }
   pointerId = e.pointerId;
   try {
     pad.setPointerCapture(e.pointerId);
@@ -273,6 +259,25 @@ function frame(t: number) {
     ctx.globalAlpha = 0.5;
     ctx.fillText('→', ax, top + 40);
     ctx.globalAlpha = 1;
+  }
+
+  // before the first tap: tell people to tap (and turn the sound up)
+  if (!engine?.playing || !hub.running) {
+    if (!touching) {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff';
+      const ready = !!engine?.loaded;
+      ctx.globalAlpha = ready ? 0.85 + 0.15 * Math.sin(t / 300) : 0.8;
+      ctx.font = `800 ${Math.min(34, w * 0.08)}px system-ui`;
+      ctx.fillText(ready ? '탭해서 시작 🔊' : loadText, w / 2, h * 0.46);
+      ctx.globalAlpha = 0.8;
+      ctx.font = `600 ${Math.min(16, w * 0.04)}px system-ui`;
+      ctx.fillText('🔔 무음 모드를 끄고, 소리를 키워주세요', w / 2, h * 0.46 + 44);
+      ctx.globalAlpha = 1;
+    }
+    if (!engine?.playing) return;
   }
 
   // finger

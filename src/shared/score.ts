@@ -31,7 +31,7 @@ export const GROUPS: GroupDef[] = [
     color: '#3d6b78',
     colorDark: '#1f3d46',
     notes: [61, 62], // C#3, D3
-    rich: { 61: [57], 62: [57] }, // + A2
+    rich: { 61: [49], 62: [50] }, // + octave below (voice/A_low_*)
   },
   {
     id: 1,
@@ -40,7 +40,7 @@ export const GROUPS: GroupDef[] = [
     color: '#6b4f72',
     colorDark: '#3b2a40',
     notes: [64, 66, 67], // E3, F#3, G3
-    rich: { 64: [52], 66: [54], 67: [55] }, // + octave below (not in the MIDI; easy to remove)
+    rich: { 64: [52], 66: [54], 67: [55] }, // + octave below (voice/B_low_*)
   },
   {
     id: 2,
@@ -49,7 +49,7 @@ export const GROUPS: GroupDef[] = [
     color: '#f5c518',
     colorDark: '#8a6a00',
     notes: [69, 71], // A3, B3
-    rich: { 69: [57], 71: [59] }, // + octave below
+    rich: { 69: [57], 71: [59] }, // + octave below (voice/C_low_*)
   },
 ];
 

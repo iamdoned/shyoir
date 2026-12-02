@@ -1,5 +1,5 @@
 // Generates placeholder "ah" choir loops (one WAV per MIDI pitch) into public/audio/voice/.
-// Replace these with real recordings later: same file names, same length, seamless loops.
+// Real recordings (voice/, see import-voices.ts) take priority; this only fills gaps.
 //
 // Every component (pitch, detune, vibrato, shimmer) is a whole number of cycles over
 // LOOP_SECONDS, so each file loops with no click and all files stay phase-aligned.
@@ -80,14 +80,15 @@ function wav(samples: Float32Array): Buffer {
   return buf;
 }
 
-const pitches = allPitches();
+// --if-missing: only fill pitches that have no file yet (real recordings from import-voices win)
 const ifMissing = process.argv.includes('--if-missing');
-if (ifMissing && pitches.every((m) => existsSync(resolve(OUT, `${m}.wav`)))) {
-  console.log('voices: all present, skipping');
+const pitches = allPitches().filter((m) => !ifMissing || !existsSync(resolve(OUT, `${m}.wav`)));
+if (!pitches.length) {
+  console.log('voices: all present, skipping placeholders');
   process.exit(0);
 }
 mkdirSync(OUT, { recursive: true });
 for (const m of pitches) {
   writeFileSync(resolve(OUT, `${m}.wav`), wav(render(m)));
-  console.log(`voices: ${m}.wav`);
+  console.log(`voices: placeholder ${m}.wav`);
 }
