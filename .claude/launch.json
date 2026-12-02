@@ -23,6 +23,15 @@
         "--strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "shyoir-prod",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "PORT=8790 npm start"
+      ],
+      "port": 8790
     }
   ]
 }
