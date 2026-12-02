@@ -8,7 +8,7 @@ import { connect } from '../common/net.ts';
 import { mountControls } from '../common/controls.ts';
 import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
-import { GROUPS, STEPS, noteName } from '../shared/score.ts';
+import { GROUPS, PRACTICE_ORDER, STEPS, noteName } from '../shared/score.ts';
 import type { GroupCrowd } from '../shared/protocol.ts';
 
 const ORDER: CharKey[] = ['Bob', 'Tori', 'KeKe', 'Leon'];
@@ -28,6 +28,8 @@ let stepIndex = 0;
 let stepChangedAt = -1e9;
 let crowd: GroupCrowd[] = GROUPS.map(() => ({ members: 0, singing: 0, notes: {}, rich: 0 }));
 let total = 0;
+let active = GROUPS.map(() => true);
+let activeChangedAt = -1e9;
 
 // ---------- network / controls ----------
 function onStep(i: number) {
@@ -42,13 +44,28 @@ const net = DEMO
   ? null
   : connect('stage', (msg) => {
       if (msg.t === 'step') onStep(msg.index);
+      if (msg.t === 'groups') onActive(msg.active);
       if (msg.t === 'crowd') {
         crowd = msg.groups;
         total = msg.total;
         controls.setCrowd(msg.groups, msg.total);
       }
     });
-const controls = mountControls(dock, (i) => (net ? net.send({ t: 'step', index: i }) : onStep(i)));
+function onActive(a: boolean[]) {
+  const next = GROUPS.map((_, i) => a[i] === true);
+  if (next.some((on, i) => on && !active[i])) {
+    activeChangedAt = performance.now();
+    next.forEach((on, i) => on && !active[i] && (anim[i].vel += 2.2)); // newly on: hop
+  }
+  active = next;
+  controls.setActive(active);
+}
+const controls = mountControls(
+  dock,
+  (i) => (net ? net.send({ t: 'step', index: i }) : onStep(i)),
+  (a) => (net ? net.send({ t: 'groups', active: a }) : onActive(a)),
+);
+controls.setActive(active);
 
 if (params.has('controls')) dock.classList.remove('hidden');
 const gfx = new StageGL(glCanvas);
@@ -195,15 +212,18 @@ function frame(now: number) {
     } else {
       const g = GROUPS[i];
       const c = crowd[i];
+      const on = active[i];
       const guide = step.notes[g.id];
       const rel = g.notes.length > 1 ? Math.max(0, g.notes.indexOf(guide)) / (g.notes.length - 1) : 0.5;
       a.ratio = ease(a.ratio, c.members ? c.singing / c.members : 0, 4);
       target = 0.94 + 0.3 * rel + 0.05 * a.ratio + 0.012 * Math.sin(t * 2.1 + a.phase);
-      const singing = c.members > 0;
+      const singing = c.members > 0 && on;
       const wantOpen = singing ? (0.3 + 0.7 * a.ratio) * (0.88 + 0.12 * Math.sin(t * 7 + a.phase)) : 0;
       a.open = ease(a.open, wantOpen, 8);
       a.glow = ease(a.glow, c.singing ? c.rich : 0, 3);
-      intensity = 0.55 + 0.45 * a.ratio + flash * 0.3;
+      intensity = on ? 0.55 + 0.45 * a.ratio + flash * 0.3 : 0.12;
+      lit = on ? 1 : 0.45;
+      if (!on) target = 0.97 + 0.012 * Math.sin(t * 1.2 + a.phase);
     }
     // springy stretch (overshoots a little on every chord change)
     a.vel += (target - a.stretch) * 140 * dt;
@@ -256,10 +276,17 @@ function drawUI(now: number, L: ReturnType<typeof layout>, step: (typeof STEPS)[
     ctx.fillStyle = i === stepIndex ? '#ffd36b' : 'rgba(255,255,255,0.25)';
     ctx.fill();
   }
-  if (step.richHint) {
-    ctx.font = font(800, Math.min(H * 0.028, W * 0.036));
+  // banner: who is singing right now (teaching), otherwise the rich-layer nudge
+  const singers = PRACTICE_ORDER.filter((gi) => active[gi]).map((gi) => GROUPS[gi]);
+  let banner = step.richHint ? '✦ 손가락을 옆으로 밀면 더 풍성해져요 → ✦' : '';
+  if (!singers.length) banner = '잠깐 쉬어요 — 곧 시작해요';
+  else if (singers.length < GROUPS.length)
+    banner = `지금은 ${singers.map((g) => `${g.character}(${g.part})`).join(' · ')} 팀! 화면을 누르고 있어요`;
+  if (banner) {
+    const pop = Math.max(0, 1 - (now - activeChangedAt) / 700);
+    ctx.font = font(800, Math.min(H * 0.028, W * 0.036) * (1 + pop * 0.25));
     ctx.fillStyle = `rgba(255,214,110,${0.75 + 0.25 * Math.sin(now / 250)})`;
-    ctx.fillText('✦ 손가락을 옆으로 밀면 더 풍성해져요 → ✦', W / 2, H * 0.235);
+    ctx.fillText(banner, W / 2, H * 0.235);
   }
 
   ORDER.forEach((key, i) => {
@@ -287,6 +314,13 @@ function drawUI(now: number, L: ReturnType<typeof layout>, step: (typeof STEPS)[
     const g = GROUPS[i];
     const c = crowd[i];
     const guide = step.notes[g.id];
+
+    if (!active[i]) {
+      ctx.fillStyle = 'rgba(230,220,255,0.55)';
+      ctx.font = font(700, Math.min(H * 0.022, L.slot * 0.12));
+      ctx.fillText(`${g.part} · 대기 중`, x, nameY + H * 0.035);
+      return;
+    }
 
     // note bubble over the head
     const bw = Math.min(H * 0.085, L.slot * 0.62);

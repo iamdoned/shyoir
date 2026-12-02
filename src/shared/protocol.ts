@@ -22,9 +22,12 @@ export interface GroupCrowd {
 export type ClientMsg =
   | { t: 'hello'; role: Role; clientId: string; group?: number }
   | ({ t: 'input' } & PlayerInput)
-  | { t: 'step'; index: number };
+  | { t: 'step'; index: number }
+  /** Which groups may sing (admin/stage only). */
+  | { t: 'groups'; active: boolean[] };
 
 export type ServerMsg =
   | { t: 'welcome'; group: number | null }
   | { t: 'step'; index: number }
+  | { t: 'groups'; active: boolean[] }
   | { t: 'crowd'; groups: GroupCrowd[]; total: number };

@@ -16,6 +16,9 @@ let group: GroupDef | null = null;
 let engine: ChoirEngine | null = null;
 let stepIndex = 0;
 let auto = false;
+/** The helper can switch groups off (teaching one part at a time); then this phone stays silent. */
+let myTurn = true;
+let groupsActive: boolean[] | null = null;
 
 // touch state
 let pointerId: number | null = null;
@@ -34,6 +37,10 @@ const net = connect(
   (msg) => {
     if (msg.t === 'welcome' && msg.group !== null) setGroup(GROUPS[msg.group]);
     if (msg.t === 'step') stepIndex = msg.index;
+    if (msg.t === 'groups') {
+      groupsActive = msg.active;
+      updateTurn();
+    }
   },
   (ok) => $('conn').classList.toggle('on', ok),
   forcedGroup,
@@ -41,7 +48,7 @@ const net = connect(
 
 let lastSent = { note: null as number | null, rich: -1, auto: false, at: 0 };
 function currentNote(): number | null {
-  if (!group || pointerId === null) return null;
+  if (!group || pointerId === null || !myTurn) return null;
   if (auto) return guideNote();
   return bandIndex >= 0 ? group.notes[bandIndex] : null;
 }
@@ -61,6 +68,11 @@ function pushState(force = false) {
 // keep the server in sync even if a throttled update was dropped
 setInterval(() => pushState(true), 1000);
 
+function updateTurn() {
+  myTurn = !group || !groupsActive || groupsActive[group.id] === true;
+  pushState(true);
+}
+
 // ---------- group + audio (no start screen: sound loads right away, the first tap unlocks it) ----------
 const hub = new AudioHub();
 hub.unlockOnAnyTap();
@@ -72,7 +84,8 @@ function setGroup(g: GroupDef) {
   document.documentElement.style.setProperty('--group', g.color);
   document.documentElement.style.setProperty('--group-dark', g.colorDark);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', g.colorDark);
-  $('who').textContent = `${g.character} · ${g.name}`;
+  $('who').textContent = `${g.character} · ${g.part}`;
+  updateTurn();
   engine?.stop();
   const e = new ChoirEngine(hub, g.notes, g.rich);
   engine = e;
@@ -278,6 +291,21 @@ function frame(t: number) {
       ctx.globalAlpha = 1;
     }
     if (!engine?.playing) return;
+  }
+
+  // switched off by the helper: wait for our turn
+  if (!myTurn) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 ${Math.min(28, w * 0.07)}px system-ui`;
+    ctx.fillText('지금은 다른 팀 차례예요', w / 2, h * 0.46);
+    ctx.globalAlpha = 0.8;
+    ctx.font = `600 ${Math.min(16, w * 0.042)}px system-ui`;
+    ctx.fillText(`곧 ${group.character}(${group.part}) 팀 차례! 화면을 보고 기다려 주세요`, w / 2, h * 0.46 + 40);
+    ctx.globalAlpha = 1;
+    return;
   }
 
   // finger

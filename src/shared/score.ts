@@ -7,6 +7,8 @@ export interface GroupDef {
   character: string;
   color: string;
   colorDark: string;
+  /** Role in the tonic chord, shown when teaching the crowd. */
+  part: string;
   /** Notes this group can choose from, low → high. */
   notes: number[];
   /** "Rich" layer added under each note when the player drags sideways. */
@@ -30,6 +32,7 @@ export const GROUPS: GroupDef[] = [
     character: 'Bob',
     color: '#3d6b78',
     colorDark: '#1f3d46',
+    part: '근음',
     notes: [61, 62], // C#3, D3
     rich: { 61: [49], 62: [50] }, // + octave below (voice/A_low_*)
   },
@@ -39,6 +42,7 @@ export const GROUPS: GroupDef[] = [
     character: 'Tori',
     color: '#6b4f72',
     colorDark: '#3b2a40',
+    part: '3음',
     notes: [64, 66, 67], // E3, F#3, G3
     rich: { 64: [52], 66: [54], 67: [55] }, // + octave below (voice/B_low_*)
   },
@@ -48,10 +52,14 @@ export const GROUPS: GroupDef[] = [
     character: 'KeKe',
     color: '#f5c518',
     colorDark: '#8a6a00',
+    part: '5음',
     notes: [69, 71], // A3, B3
     rich: { 69: [57], 71: [59] }, // + octave below (voice/C_low_*)
   },
 ];
+
+/** Order to teach the crowd: root (Bob) → fifth (KeKe) → third (Tori). */
+export const PRACTICE_ORDER = [0, 2, 1];
 
 /** Fourth character: on stage only for now (staccato high A on 2 & 4 comes later). */
 export const EXTRA_CHARACTER = { character: 'Leon', color: '#9ccc3c', colorDark: '#4f6e12' };

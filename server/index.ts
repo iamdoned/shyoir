@@ -28,6 +28,8 @@ const clients = new Set<Client>();
 /** Remembers each phone's group so a reconnect lands in the same group. */
 const groupByClientId = new Map<string, number>();
 let stepIndex = 0;
+/** Groups the helper has switched on; phones in other groups stay silent. */
+let active = GROUPS.map(() => true);
 
 function send(c: Client, msg: ServerMsg) {
   if (c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify(msg));
@@ -74,6 +76,7 @@ function handle(c: Client, msg: ClientMsg) {
       }
       send(c, { t: 'welcome', group: c.group });
       send(c, { t: 'step', index: stepIndex });
+      send(c, { t: 'groups', active });
       break;
     }
     case 'input': {
@@ -88,6 +91,13 @@ function handle(c: Client, msg: ClientMsg) {
       if (!Number.isInteger(i)) return;
       stepIndex = ((i % STEPS.length) + STEPS.length) % STEPS.length;
       broadcast({ t: 'step', index: stepIndex });
+      break;
+    }
+    case 'groups': {
+      if (c.role !== 'admin' && c.role !== 'stage') return;
+      if (!Array.isArray(msg.active)) return;
+      active = GROUPS.map((_, i) => msg.active[i] === true);
+      broadcast({ t: 'groups', active });
       break;
     }
   }
