@@ -21,6 +21,21 @@ export type Scene =
 export interface Line {
   text: string;
   ko?: string;
+  /** Character offsets in `text` where the choir's chord changes ("^" in lyrics.txt), in order. */
+  marks?: number[];
+}
+
+/** "Tears stream ^down your face" → text without the carets + where they were. */
+function parseMarks(raw: string): Line {
+  const marks: number[] = [];
+  let text = '';
+  for (const ch of raw) {
+    if (ch === '^') marks.push(text.length);
+    else text += ch;
+  }
+  // a caret before a word marks that word, so step over the space it left behind
+  const clean = text.replace(/\s+$/, '');
+  return marks.length ? { text: clean, marks: marks.map((m) => Math.min(m, clean.length)) } : { text: clean };
 }
 
 export interface Slide {
@@ -51,7 +66,7 @@ export function parseLyrics(text: string): Record<string, Line[][]> {
     else if (line.startsWith('>')) {
       const last = cur[cur.length - 1];
       if (last) last.ko = line.slice(1).trim();
-    } else cur.push({ text: line });
+    } else cur.push(parseMarks(line));
   }
   flush();
   return out;

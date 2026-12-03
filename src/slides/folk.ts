@@ -367,31 +367,19 @@ export class Folk {
     ctx.restore();
   }
 
-  /** One stanza. `finale` = the last line of the song, held: bigger, slower, warmer. */
-  lyric(W: number, H: number, lines: Line[], age: number, u: number, finale: boolean) {
+  /** One stanza, at the one size every song-1 slide uses (set by the longest stanza, `maxLines`). */
+  lyric(W: number, H: number, lines: Line[], age: number, u: number, maxLines: number) {
     const ctx = this.ctx;
     ctx.save();
     ctx.textBaseline = 'alphabetic';
-    const maxPx = (finale ? 96 : 60) * u;
     const gap = 1.62;
-    const px = Math.min(maxPx, (H * 0.6) / (lines.length * gap));
+    const px = Math.min(60 * u, (H * 0.6) / (maxLines * gap));
     const y0 = H * 0.44 - ((lines.length - 1) * px * gap) / 2 + px * 0.35;
     // about as quick as the stage lyrics: each line inks in within half a second
-    const per = finale ? 0.9 : 0.45;
     lines.forEach((l, k) => {
-      const p = easeOut((age - 0.05 - k * 0.12) / per);
+      const p = easeOut((age - 0.05 - k * 0.12) / 0.45);
       this.inkLine(l.text, W / 2, y0 + k * px * gap, px, p, `700 PXpx ${SERIF}`, INK, W * 0.74);
     });
-    if (finale) {
-      const p = easeOut((age - 0.9) / 1.2);
-      if (p > 0) {
-        ctx.globalAlpha *= p * 0.8;
-        ctx.font = `400 ${Math.round(34 * u)}px ${PEN}`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(176,96,88,0.9)';
-        ctx.fillText('♡', W / 2, y0 + px * 1.25);
-      }
-    }
     ctx.restore();
   }
 }

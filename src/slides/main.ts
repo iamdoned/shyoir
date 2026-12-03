@@ -12,7 +12,7 @@ import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
 import { GROUPS, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
 import { buildDeck, type Line, type Scene } from './deck.ts';
-import { Folk, SERIF, loadFolkFonts } from './folk.ts';
+import { Folk, loadFolkFonts } from './folk.ts';
 
 const params = new URLSearchParams(location.search);
 const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
@@ -104,10 +104,56 @@ QRCode.toDataURL(QR_URL, { margin: 1, width: 640, color: { dark: '#14102a', ligh
   img.src = src;
 });
 
+// little character icons (for the chord-change marks and the lanes)
+const icons = ORDER.map((k) => {
+  const im = new Image();
+  im.src = ART[k].file;
+  return im;
+});
+/** Chord change number m (0 = into bar 2): which groups move, and which way (+1 up, -1 down). */
+function changeAt(m: number): { g: number; dir: number }[] {
+  const n = STEPS.length;
+  const s = (m + 1) % n;
+  const prev = STEPS[(s - 1 + n) % n].notes;
+  const cur = STEPS[s].notes;
+  return GROUPS.map((_, g) => ({ g, dir: Math.sign((cur[g] ?? 0) - (prev[g] ?? 0)) })).filter((c) => c.dir !== 0);
+}
+// three looks for the marks, to choose from (V cycles, ?mark=a|b|c)
+type MarkStyle = 'a' | 'b' | 'c';
+const MARK_STYLES: MarkStyle[] = ['a', 'b', 'c'];
+const MARK_NAMES: Record<MarkStyle, string> = { a: 'A · 아이콘 + 화살표', b: 'B · 고개 까딱', c: 'C · 칩' };
+let markStyle: MarkStyle = (MARK_STYLES as string[]).includes(params.get('mark') ?? '') ? (params.get('mark') as MarkStyle) : 'a';
+let markShownAt = -1e9;
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'v' && e.key !== 'V') return;
+  markStyle = MARK_STYLES[(MARK_STYLES.indexOf(markStyle) + 1) % MARK_STYLES.length];
+  markShownAt = performance.now();
+});
+
+// One type size per song: the biggest stanza decides, every slide of that song uses it.
+const KO = 0.56;
+const GAP = 0.45;
+const MARK_ROW = 1.15;
+const unitOf = (lines: Line[]) =>
+  lines.reduce((h, l) => h + 1 + (l.ko ? KO * 1.35 : 0) + (l.marks ? MARK_ROW : 0), 0) + GAP * Math.max(0, lines.length - 1);
+const LYRIC_BOX = [0.06, 0.7];
+const CHORUS_BOX = [0.13, 0.68];
+function song2Px(u: number) {
+  let px = 66 * u;
+  for (const sl of deck) {
+    if (sl.theme === 'folk') continue;
+    const sc = sl.scene;
+    if (sc.kind === 'lyric') px = Math.min(px, ((LYRIC_BOX[1] - LYRIC_BOX[0]) * H) / unitOf(sc.lines));
+    else if (sc.kind === 'choir' && sc.lines.length) px = Math.min(px, ((CHORUS_BOX[1] - CHORUS_BOX[0]) * H) / unitOf(sc.lines));
+  }
+  return px;
+}
+const FOLK_LINES = Math.max(1, ...deck.map((sl) => (sl.theme === 'folk' && sl.scene.kind === 'lyric' ? sl.scene.lines.length : 1)));
+
 // song 1's own look
 const folk = new Folk(ctx);
 let folkMix = deck[index].theme === 'folk' ? 1 : 0;
-let curtainMix = deck[index].scene.kind === 'intermission' ? 1 : 0;
+let emptyMix = deck[index].scene.kind === 'intermission' ? 1 : 0;
 loadFolkFonts(deck.filter((s) => s.theme === 'folk').map((s) => JSON.stringify(s.scene)).join(''));
 
 // rising motes for the calm scenes
@@ -197,8 +243,8 @@ function frame(now: number) {
   folkMix += ((theme === 'folk' ? 1 : 0) - folkMix) * Math.min(1, dt * 2.2);
   const finale = theme === 'folk' && scene.kind === 'lyric' && deck[index + 1]?.theme !== 'folk';
   folk.background(W, H, t, dt, u, folkMix, finale ? easeOut(age / 3) : 0);
-  curtainMix += ((scene.kind === 'intermission' ? 1 : 0) - curtainMix) * Math.min(1, dt * 1.5);
-  curtain(curtainMix, t, u);
+  emptyMix += ((scene.kind === 'intermission' ? 1 : 0) - emptyMix) * Math.min(1, dt * 1.4);
+  emptyStage(emptyMix, t, dt, u);
   const fade = easeOut(age / 0.5);
   const rise = (1 - fade) * 18 * u;
   const reveal = easeOut(age / 0.9);
@@ -222,15 +268,46 @@ function frame(now: number) {
     ctx.restore();
   };
 
-  /** Sung lines (with their Korean meaning under each, smaller) fitted between top and bottom; returns
-   *  the y where the block ends. */
-  const words = (lines: Line[], top: number, bottom: number, maxPx: number) => {
-    const KO = 0.56;
-    const unit = lines.reduce((h, l) => h + 1 + (l.ko ? KO * 1.35 : 0), 0) + 0.45 * (lines.length - 1);
-    const px = Math.min(maxPx, (bottom - top) / unit);
-    let y = top + (bottom - top - unit * px) / 2;
+  /** Sung lines at size px (the song's size), Korean meaning under each, chord-change icons above the
+   *  words that carry a "^" mark; the block is centred between top and bottom. */
+  const words = (lines: Line[], top: number, bottom: number, px: number) => {
+    let y = top + (bottom - top - unitOf(lines) * px) / 2;
+    let markNo = 0;
     lines.forEach((l, k) => {
-      ctx.globalAlpha = fade * easeOut((age - 0.12 * k) / 0.45);
+      const a = fade * easeOut((age - 0.12 * k) / 0.45);
+      ctx.globalAlpha = a;
+      if (l.marks) {
+        // where each marked word starts on this centred line
+        ctx.font = font(800, px);
+        let w = ctx.measureText(l.text).width;
+        let fpx = px;
+        if (w > W * 0.86) {
+          fpx = (px * W * 0.86) / w;
+          ctx.font = font(800, fpx);
+          w = W * 0.86;
+        }
+        const left = W / 2 - w / 2;
+        const cy = y + MARK_ROW * px * 0.5 + rise;
+        const size = px * 0.98;
+        const step = size * (markStyle === 'c' ? 1.6 : 1.25);
+        const items: { g: number; dir: number; x: number; n: number }[] = [];
+        for (const m of l.marks) {
+          const x = left + ctx.measureText(l.text.slice(0, m)).width + (m >= l.text.length ? fpx * 0.5 : fpx * 0.3);
+          const moves = changeAt(markNo);
+          moves.forEach((mv, j) => items.push({ ...mv, x: x + (j - (moves.length - 1) / 2) * step, n: markNo }));
+          markNo++;
+        }
+        // keep neighbours from overlapping: push right, then pull the whole row back if it ran long
+        for (let k = 1; k < items.length; k++) items[k].x = Math.max(items[k].x, items[k - 1].x + step);
+        const over = items.length ? items[items.length - 1].x - (left + w + step * 0.5) : 0;
+        if (over > 0) for (let k = items.length - 1; k >= 0; k--) items[k].x = Math.min(items[k].x - over * 0.5, k < items.length - 1 ? items[k + 1].x - step : Infinity);
+        for (const it of items) {
+          ctx.globalAlpha = a * easeOut((age - 0.25 - 0.05 * it.n) / 0.4);
+          markIcon(it.g, it.dir, it.x, cy, size, t, u);
+        }
+        ctx.globalAlpha = a;
+        y += MARK_ROW * px;
+      }
       y += px * 0.86;
       glowText(l.text, W / 2, y, px, '#ffffff', 'rgba(170,150,255,0.45)', 800);
       y += px * 0.14;
@@ -239,31 +316,17 @@ function frame(now: number) {
         text(l.ko, W / 2, y, px * KO, 'rgba(236,228,255,0.85)', 700);
         y += px * KO * 0.23;
       }
-      y += px * 0.45;
+      y += px * GAP;
     });
     ctx.globalAlpha = fade;
   };
 
   if (scene.kind === 'intermission') {
-    ctx.globalAlpha = fade * clamp((curtainMix - 0.7) / 0.3, 0, 1);
-    ctx.font = `italic 400 ${Math.round(40 * u)}px ${SERIF}`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(236,200,130,0.92)';
-    ctx.letterSpacing = `${Math.round(8 * u)}px`;
-    ctx.fillText('INTERMISSION', W / 2 + 4 * u, H * 0.47);
-    ctx.letterSpacing = '0px';
-    ctx.strokeStyle = 'rgba(236,200,130,0.5)';
-    ctx.lineWidth = 1.2 * u;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(W / 2 + s * 200 * u, H * 0.47 - 13 * u);
-      ctx.lineTo(W / 2 + s * 270 * u, H * 0.47 - 13 * u);
-      ctx.stroke();
-    }
+    // nothing: an empty stage while the singer talks
   } else if (theme === 'folk') {
     ctx.globalAlpha = fade;
     if (scene.kind === 'title') folk.title(W, H, scene.title, scene.artist, age, u);
-    else if (scene.kind === 'lyric') folk.lyric(W, H, scene.lines, age, u, finale);
+    else if (scene.kind === 'lyric') folk.lyric(W, H, scene.lines, age, u, FOLK_LINES);
   } else if (scene.kind === 'wait') {
     const size = Math.min(H * 0.5, W * 0.3);
     const qx = W * 0.3 - size / 2;
@@ -307,24 +370,30 @@ function frame(now: number) {
     text(scene.artist, W / 2, H * 0.36 + 56 * u, 28 * u, 'rgba(255,255,255,0.7)', 700);
     if (scene.sub) text(scene.sub, W / 2, H * 0.36 + 110 * u, 26 * u, rgba(2, 1, 0.3), 800);
   } else if (scene.kind === 'lyric') {
-    words(scene.lines, H * 0.06, H * 0.7, 66 * u);
+    words(scene.lines, H * LYRIC_BOX[0], H * LYRIC_BOX[1], song2Px(u));
   } else if (scene.kind === 'practice') {
     const g = scene.group;
     text(`연습 ${scene.n}/3`, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
     text(`${GROUPS[g].part} · ${GROUPS[g].character} 팀`, W * 0.08, H * 0.1 + 52 * u, 50 * u, rgba(g, 1, 0.25), 900, 'left');
     text(`${GROUPS[g].character}를 누르고 따라 불러요`, W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
-    melody([g], 0, TOTAL_BEATS, W * 0.08, W * 0.92, H * 0.3, H * 0.52, reveal, u, true);
+    lanes([g], W * 0.14, W * 0.92, H * 0.3, H * 0.56, reveal, t, u);
     smallQr(u);
   } else if (scene.kind === 'choir') {
-    text(scene.label, W / 2, H * 0.06, 20 * u, 'rgba(255,255,255,0.55)', 800);
-    const sung = scene.lines.length > 0;
-    if (sung) words(scene.lines, H * 0.085, H * 0.42, 48 * u);
-    else glowText('아 —', W / 2, H * 0.17, 56 * u, 'rgba(255,255,255,0.9)', 'rgba(170,150,255,0.45)', 800);
-    ctx.globalAlpha = fade;
-    melody([2, 1, 0], 0, TOTAL_BEATS, W * 0.12, W * 0.94, H * (sung ? 0.52 : 0.25), H * (sung ? 0.66 : 0.58), reveal, u, false);
-    if (scene.rich) {
-      ctx.globalAlpha = fade * (0.75 + 0.25 * Math.sin(t * 4));
-      text(`옆으로 밀어서 더 풍성하게  ${'›'.repeat(1 + (Math.floor(t * 2.5) % 3))}`, W / 2, H * 0.465, 24 * u, rgba(2, 1, 0.35), 900);
+    if (scene.lines.length) {
+      // the chorus: just the words, the chord changes marked by the characters that move
+      text(scene.label, W / 2, H * 0.055, 20 * u, 'rgba(255,255,255,0.55)', 800);
+      if (scene.rich) {
+        ctx.globalAlpha = fade * (0.75 + 0.25 * Math.sin(t * 4));
+        text(`옆으로 밀어서 더 풍성하게  ${'›'.repeat(1 + (Math.floor(t * 2.5) % 3))}`, W / 2, H * 0.105, 24 * u, rgba(2, 1, 0.35), 900);
+        ctx.globalAlpha = fade;
+      }
+      words(scene.lines, H * CHORUS_BOX[0], H * CHORUS_BOX[1], song2Px(u));
+    } else {
+      // choir alone: the practice slide again, all three parts together
+      text(scene.label, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
+      text('다 같이 · 아 —', W * 0.08, H * 0.1 + 52 * u, 50 * u, '#ffffff', 900, 'left');
+      text('내 캐릭터의 선을 따라 불러요', W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
+      lanes([2, 1, 0], W * 0.14, W * 0.92, H * 0.28, H * 0.58, reveal, t, u);
     }
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
@@ -333,6 +402,15 @@ function frame(now: number) {
   }
   ctx.restore();
 
+  const since = (now - markShownAt) / 1000;
+  if (since < 2.2) {
+    ctx.globalAlpha = Math.min(1, (2.2 - since) / 0.4);
+    ctx.font = `800 ${Math.round(16 * u)}px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd36b';
+    ctx.fillText(`표시 ${MARK_NAMES[markStyle]}  (V로 바꾸기)`, 16 * u, 30 * u);
+    ctx.globalAlpha = 1;
+  }
   if (showCue) {
     const next = deck[index + 1];
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -351,7 +429,7 @@ function frame(now: number) {
 function describe(s: Scene): string {
   switch (s.kind) {
     case 'wait': return 'QR';
-    case 'intermission': return '인터미션 (커튼)';
+    case 'intermission': return '인터미션 (빈 무대)';
     case 'howto': return '사용법';
     case 'title': return `제목 ${s.title}`;
     case 'lyric': return `가사 "${s.lines[0]?.text ?? ''}"`;
@@ -361,95 +439,156 @@ function describe(s: Scene): string {
   }
 }
 
-/**
- * Melody lanes for some groups over a span of beats: each group a lane (in the order given, top first),
- * its line in its key colour drawn in from the left as the slide appears, beads where it turns,
- * beat numbers above. One group → one tall lane with bar numbers.
- */
-function melody(groups: number[], b0: number, b1: number, x0: number, x1: number, top: number, bottom: number, reveal: number, u: number, bars: boolean) {
-  const span = b1 - b0;
-  const xOf = (b: number) => x0 + ((b - b0) / span) * (x1 - x0);
-  const laneH = (bottom - top) / groups.length;
+/** A character drawn small (whole body, fitted to `size` tall), centred at x, y. */
+function drawIcon(gi: number, x: number, y: number, size: number, rot = 0) {
+  const im = icons[gi];
+  if (!im.complete || !im.naturalWidth) return;
+  const h = size;
+  const w = (im.naturalWidth / im.naturalHeight) * h;
   ctx.save();
-  // beat grid
-  for (let b = b0; b <= b1; b++) {
-    const x = xOf(b);
-    const bar = (b - b0) % 4 === 0;
-    ctx.strokeStyle = `rgba(255,255,255,${bar ? 0.18 : 0.06})`;
-    ctx.lineWidth = bar ? 1.5 : 1;
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+/** One chord-change mark above a word: the character whose note moves, and which way. */
+function markIcon(gi: number, dir: number, x: number, y: number, size: number, t: number, u: number) {
+  const bob = Math.sin(t * 2.2 + gi * 1.3) * 1.5 * u;
+  const col = rgba(gi, 1, 0.35);
+  const arrow = (ax: number, ay: number, s: number) => {
+    ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(x, top - 6 * u);
-    ctx.lineTo(x, bottom);
-    ctx.stroke();
-    if (b < b1) {
-      ctx.font = `700 ${Math.round((bars ? 15 : 17) * u)}px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      if (bars) {
-        if ((b - b0) % 4 === 0) ctx.fillText(`${(b - b0) / 4 + 1}`, xOf(b + 2), bottom + 26 * u);
-      } else if (span <= 8) ctx.fillText(`${((b - b0) % 4) + 1}`, xOf(b + 0.5), top - 12 * u);
-      else if ((b - b0) % 4 === 0) ctx.fillText(`${(b - b0) / 4 + 1}`, xOf(b + 2), top - 12 * u);
-    }
+    ctx.moveTo(ax, ay - dir * s * 0.6);
+    ctx.lineTo(ax + s * 0.55, ay + dir * s * 0.35);
+    ctx.lineTo(ax - s * 0.55, ay + dir * s * 0.35);
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (markStyle !== 'c') {
+    // a soft glow in the character's colour so the darker ones (Bob) still read on the dark stage
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 0.75);
+    halo.addColorStop(0, rgba(gi, 0.4, 0.2));
+    halo.addColorStop(1, rgba(gi, 0));
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.75, 0, Math.PI * 2);
+    ctx.fill();
   }
-  // half bars (Bob's drop) get a soft marker
+  if (markStyle === 'a') {
+    drawIcon(gi, x - size * 0.18, y + bob, size);
+    arrow(x + size * 0.42, y + bob - dir * size * 0.08, size * 0.3);
+  } else if (markStyle === 'b') {
+    // the character nods the way the note goes, leaving a little trail
+    const lift = -dir * size * 0.16;
+    ctx.save();
+    for (let k = 1; k <= 3; k++) {
+      ctx.fillStyle = rgba(gi, 0.5 - k * 0.13, 0.4);
+      ctx.beginPath();
+      ctx.arc(x - size * 0.5 - k * size * 0.16, y + lift + dir * k * size * 0.12, size * (0.07 - k * 0.012), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    drawIcon(gi, x, y + lift + bob, size, -dir * 0.22);
+  } else {
+    // a soft chip in the character's colour
+    const cw = size * 1.45;
+    const ch = size * 1.05;
+    ctx.fillStyle = rgba(gi, 0.32, 0.1);
+    ctx.strokeStyle = rgba(gi, 0.85, 0.3);
+    ctx.lineWidth = 1.5 * u;
+    ctx.beginPath();
+    ctx.roundRect(x - cw / 2, y - ch / 2 + bob, cw, ch, ch / 2);
+    ctx.fill();
+    ctx.stroke();
+    drawIcon(gi, x - size * 0.2, y + bob, size * 0.82);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.4 * u;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const ax = x + size * 0.38;
+    const ay = y + bob;
+    const s = size * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(ax - s, ay + dir * s * 0.6);
+    ctx.lineTo(ax, ay - dir * s * 0.6);
+    ctx.lineTo(ax + s, ay + dir * s * 0.6);
+    ctx.stroke();
+  }
+}
+
+/**
+ * The parts as soft ribbons: each group one lane (top first), its line in its key colour with a glow and
+ * a faint fill under it, drawn in from the left. No grid, no numbers: only up and down.
+ */
+function lanes(groups: number[], x0: number, x1: number, top: number, bottom: number, reveal: number, t: number, u: number) {
+  const b0 = 0;
+  const b1 = TOTAL_BEATS;
+  const xOf = (b: number) => x0 + ((b - b0) / (b1 - b0)) * (x1 - x0);
+  const laneH = (bottom - top) / groups.length;
+  const one = groups.length === 1;
+  ctx.save();
   groups.forEach((gi, row) => {
     const g = GROUPS[gi];
+    const rowTop = top + laneH * row;
     const y = (note: number) => {
       const k = Math.max(0, g.notes.indexOf(note));
       const frac = g.notes.length > 1 ? k / (g.notes.length - 1) : 0.5;
-      return top + laneH * row + laneH * (0.78 - 0.56 * frac);
+      return rowTop + laneH * (0.72 - 0.44 * frac);
     };
-    if (!bars) {
-      ctx.fillStyle = rgba(gi, 0.07);
-      ctx.beginPath();
-      ctx.roundRect(x0 - 96 * u, top + laneH * row + 4 * u, x1 - x0 + 104 * u, laneH - 8 * u, 12 * u);
-      ctx.fill();
-      ctx.font = `900 ${Math.round(20 * u)}px ${FONT}`;
-      ctx.textAlign = 'left';
-      ctx.fillStyle = rgba(gi, 1, 0.25);
-      ctx.fillText(g.character, x0 - 84 * u, top + laneH * (row + 0.5) + 7 * u);
-    }
-    // the line, with a short eased turn at each change
-    const E = 0.18; // beats
+    // the character at the start of its lane
+    const iconSize = Math.min(laneH * 0.62, 64 * u);
+    drawIcon(gi, x0 - iconSize * 0.95, rowTop + laneH * 0.5 + Math.sin(t * 2 + gi) * 1.5 * u, iconSize);
+    // the line: long, soft turns
+    const E = 0.45; // beats
     const pts: [number, number][] = [];
-    const end = b0 + span * reveal;
-    for (let b = b0; b <= end + 1e-6; b += 0.04) {
+    const end = b0 + (b1 - b0) * reveal;
+    for (let b = b0; b < Math.min(end, b1 - 0.01) + 1e-6; b += 0.05) {
       const here = noteAt(gi, b);
       const s = stepAtBeat(b);
-      const startB = Math.floor(b / TOTAL_BEATS) * TOTAL_BEATS + STEP_START[s];
+      const startB = STEP_START[s];
       let yy = y(here);
-      if (b - startB < E && b - E >= b0) {
+      if (b - startB < E && startB > b0) {
         const prev = y(noteAt(gi, startB - 0.01));
         const p = (b - startB + E) / (2 * E);
         yy = prev + (yy - prev) * (0.5 - 0.5 * Math.cos(Math.PI * p));
-      } else if (startB + BEATS[s] - b < E && b + E <= b1) {
+      } else if (startB + BEATS[s] - b < E && startB + BEATS[s] < b1) {
         const nxt = y(noteAt(gi, startB + BEATS[s] + 0.01));
         const p = (b - (startB + BEATS[s]) + E) / (2 * E);
         yy = yy + (nxt - yy) * (0.5 - 0.5 * Math.cos(Math.PI * p));
       }
-      pts.push([xOf(b), yy]);
+      pts.push([xOf(b), yy + Math.sin(b * 0.9 + t * 1.4) * 0.8 * u]);
     }
+    if (pts.length < 2) return;
     const path = () => {
       ctx.beginPath();
       pts.forEach(([x, yy], k) => (k ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy)));
     };
+    // faint fill under the line
+    const fill = ctx.createLinearGradient(0, rowTop + laneH * 0.2, 0, rowTop + laneH * 0.95);
+    fill.addColorStop(0, rgba(gi, one ? 0.26 : 0.2));
+    fill.addColorStop(1, rgba(gi, 0));
+    path();
+    ctx.lineTo(pts[pts.length - 1][0], rowTop + laneH * 0.95);
+    ctx.lineTo(pts[0][0], rowTop + laneH * 0.95);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.globalCompositeOperation = 'lighter';
-    for (const [w, al, lift] of [[22, 0.08, 0], [10, 0.16, 0], [5, 0.95, 0.15], [1.6, 0.6, 0.8]] as const) {
+    for (const [w, al, lift] of [[24, 0.07, 0], [11, 0.15, 0], [5.5, 0.95, 0.15], [1.8, 0.65, 0.8]] as const) {
       ctx.strokeStyle = rgba(gi, al, lift);
-      ctx.lineWidth = w * u * (bars ? 1.3 : 1);
+      ctx.lineWidth = w * u * (one ? 1.25 : 0.9);
       path();
       ctx.stroke();
     }
-    // beads where the part turns
-    for (let s = 0; s < STEPS.length; s++) {
-      const b = STEP_START[s];
-      if (b <= b0 || b >= b1 || b > end) continue;
-      if (noteAt(gi, b + 0.01) === noteAt(gi, b - 0.01)) continue;
-      ctx.fillStyle = rgba(gi, 1, 0.6);
+    // a glowing head where the line is being drawn
+    if (reveal < 1) {
+      const [hx, hy] = pts[pts.length - 1];
+      ctx.fillStyle = rgba(gi, 0.9, 0.7);
       ctx.beginPath();
-      ctx.arc(xOf(b + E), y(noteAt(gi, b + 0.01)), 5 * u, 0, Math.PI * 2);
+      ctx.arc(hx, hy, 6 * u, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -457,64 +596,68 @@ function melody(groups: number[], b0: number, b1: number, x0: number, x1: number
   ctx.restore();
 }
 
-/** A closed theatre curtain; mix 0 = fully open (panels off to the sides), 1 = closed. */
-function curtain(mix: number, t: number, u: number) {
-  if (mix < 0.002) return;
-  const m = mix < 0.5 ? 4 * mix ** 3 : 1 - (-2 * mix + 2) ** 3 / 2;
-  const half = W / 2 + 12 * u;
-  const off = (1 - m) * (half + 30 * u);
+// rising dust in the empty-stage light
+const dust: { x: number; y: number; vy: number; r: number; age: number; life: number }[] = [];
+
+/** The intermission: the stage emptied (characters gone dark), one soft light on the floor. */
+function emptyStage(mix: number, t: number, dt: number, u: number) {
+  if (mix < 0.002) {
+    dust.length = 0;
+    return;
+  }
   ctx.save();
-  for (const side of [-1, 1]) {
-    const x0 = side < 0 ? -off : W / 2 - 12 * u + off;
-    const g = ctx.createLinearGradient(x0, 0, x0 + half, 0);
-    const N = 48;
-    for (let i = 0; i <= N; i++) {
-      const f = i / N;
-      // folds: bunched a little tighter toward the outer edge, a slow ripple over time
-      const ph = (side < 0 ? 1 - f : f) ** 0.85 * Math.PI * 2 * 6.5 + Math.sin(t * 0.6 + f * 4) * 0.25;
-      const shade = 0.5 + 0.5 * Math.cos(ph);
-      const r = Math.round(46 + 112 * shade);
-      const gg = Math.round(6 + 20 * shade);
-      const b = Math.round(14 + 26 * shade);
-      g.addColorStop(f, `rgb(${r},${gg},${b})`);
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(x0, 0, half, H);
-  }
-  // top and bottom fall into shadow; a warm spot in the middle
-  const v = ctx.createLinearGradient(0, 0, 0, H);
-  v.addColorStop(0, 'rgba(0,0,0,0.6)');
-  v.addColorStop(0.3, 'rgba(0,0,0,0.05)');
-  v.addColorStop(0.75, 'rgba(0,0,0,0.1)');
-  v.addColorStop(1, 'rgba(0,0,0,0.55)');
-  ctx.fillStyle = v;
+  ctx.globalAlpha = mix;
+  ctx.fillStyle = '#07060d';
   ctx.fillRect(0, 0, W, H);
-  ctx.globalAlpha = m;
-  const spot = ctx.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, W * 0.42);
-  spot.addColorStop(0, 'rgba(255,200,140,0.28)');
-  spot.addColorStop(1, 'rgba(255,200,140,0)');
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = spot;
-  ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'source-over';
-  // valance with a gold trim
-  const vh = H * 0.1;
-  ctx.fillStyle = '#5a0c18';
+  const breathe = 0.92 + 0.08 * Math.sin(t * 0.5);
+  const fx = W / 2;
+  const fy = H * 0.84;
+  // the beam from above
+  const beam = ctx.createLinearGradient(0, 0, 0, fy);
+  beam.addColorStop(0, `rgba(255,236,210,${0.0})`);
+  beam.addColorStop(1, `rgba(255,236,210,${0.07 * breathe})`);
+  ctx.fillStyle = beam;
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(W, 0);
-  ctx.lineTo(W, vh);
-  const n = 9;
-  for (let k = n; k > 0; k--) {
-    const xa = (W * k) / n;
-    const xb = (W * (k - 1)) / n;
-    ctx.quadraticCurveTo((xa + xb) / 2, vh + 26 * u, xb, vh);
-  }
+  ctx.moveTo(fx - W * 0.03, 0);
+  ctx.lineTo(fx + W * 0.03, 0);
+  ctx.lineTo(fx + W * 0.17, fy);
+  ctx.lineTo(fx - W * 0.17, fy);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(214,170,90,0.85)';
-  ctx.lineWidth = 3 * u;
-  ctx.stroke();
+  // the pool of light on the floor
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.scale(1, 0.2);
+  const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, W * 0.2);
+  pool.addColorStop(0, `rgba(255,232,200,${0.32 * breathe})`);
+  pool.addColorStop(0.6, `rgba(255,220,180,${0.1 * breathe})`);
+  pool.addColorStop(1, 'rgba(255,220,180,0)');
+  ctx.fillStyle = pool;
+  ctx.beginPath();
+  ctx.arc(0, 0, W * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // dust drifting in the beam
+  if (dust.length < 40 && Math.random() < dt * 8) {
+    const yy = Math.random() * fy;
+    const spread = W * (0.03 + 0.14 * (yy / fy));
+    dust.push({ x: fx + (Math.random() * 2 - 1) * spread * 0.8, y: yy, vy: -(3 + Math.random() * 6) * u, r: (0.8 + Math.random() * 1.4) * u, age: 0, life: 4 + Math.random() * 4 });
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  for (let k = dust.length - 1; k >= 0; k--) {
+    const d = dust[k];
+    d.age += dt;
+    if (d.age > d.life) {
+      dust.splice(k, 1);
+      continue;
+    }
+    d.y += d.vy * dt;
+    d.x += Math.sin(d.age * 0.7 + k) * 4 * u * dt;
+    ctx.fillStyle = `rgba(255,236,210,${(0.5 * Math.sin((Math.PI * d.age) / d.life) * mix).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
