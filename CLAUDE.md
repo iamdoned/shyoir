@@ -61,6 +61,7 @@
 - 슬라이드 `/slides.html`([src/slides/](src/slides/)): 무대 스타일(캐릭터·키컬러 선율) 유지 + 인지성 우선, The Last Boring Slide처럼 장면 연출. 시안 https://claude.ai/artifact/MCwZkPE78fdovhqwzY6GJG (비공개).
   - 조작: →/Space/클릭 = 다음, ←/우클릭/왼쪽 15% 클릭 = 이전, B 검은 화면, N 큐 메모, F 전체화면, `?s=N` 바로 가기, `?qr=` QR 주소(기본 GitHub Pages).
   - 순서는 `buildDeck()`([src/slides/deck.ts](src/slides/deck.ts)): 1곡 제목·가사 → 인터미션 QR(1곡 끝나고, 작성자 요청) → 사용법 → 연습(Bob → KeKe → Tori) → 2곡 가사 → 합창만(`CHOIR_ONLY_PASSES`, 기본 1회) → 후렴 2번(2번째에 "옆으로 밀기" 안내) → 마지막 화면. 합창·후렴은 8마디 한 바퀴 = 한 장(세 그룹 선율 레인 + 그 단락 가사). 가사는 작성자가 나눈 단락 = 한 장(2026-12-03 작성자 요청). 1곡 마지막 "아, 예쁠 거야" 반복은 한 줄짜리 한 장으로 유지.
+  - **1곡은 다른 테마**(`theme: 'folk'`, [src/slides/folk.ts](src/slides/folk.ts)): 무대·캐릭터 없이 따뜻한 종이 + 오후 햇살, 구석에 손그림 들꽃이 자라고 꽃잎이 날림, 가사는 Gowun Batang(Google Fonts, 없으면 AppleMyungjo)으로 잉크처럼 번지며 나타남. 마지막 "아, 예쁠 거야"는 크게 + 꽃잎·빛 증가. 인터미션에서 무대로 페이드. 키워드 "예쁘다" + 산만한시선 포크 감성(작성자 요청 2026-12-04).
   - QR은 처음이 아니라 1곡 끝난 뒤 인터미션 화면에 크게. 1곡 산만한시선「노래가 되면 예쁠거야」: 가사만(폰 안 씀), 몇 줄씩 끊어 넘김.
   - 2곡 Coldplay「Fix You」: 가사 → 2절 끝나면 합창만 하는 구간 잠시 → 후렴(합창 같이) 2번 → 잔잔한 마지막 화면. 합창 8마디 = `score.ts`.
   - 연습: 기타 루프 틀고 한 그룹씩. 정지 화면, 넘길 때마다 근음(Bob) → 5음(KeKe) → 3음(Tori).

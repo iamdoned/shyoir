@@ -12,6 +12,7 @@ import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
 import { GROUPS, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
 import { buildDeck, type Line, type Scene } from './deck.ts';
+import { Folk, loadFolkFonts } from './folk.ts';
 
 const params = new URLSearchParams(location.search);
 const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
@@ -103,6 +104,11 @@ QRCode.toDataURL(QR_URL, { margin: 1, width: 640, color: { dark: '#14102a', ligh
   img.src = src;
 });
 
+// song 1's own look
+const folk = new Folk(ctx);
+let folkMix = deck[index].theme === 'folk' ? 1 : 0;
+loadFolkFonts(deck.filter((s) => s.theme === 'folk').map((s) => JSON.stringify(s.scene)).join(''));
+
 // rising motes for the calm scenes
 const motes: { x: number; y: number; vy: number; r: number; gi: number; life: number; age: number }[] = [];
 
@@ -114,7 +120,7 @@ function frame(now: number) {
   last = now;
   const t = now / 1000;
   const age = (now - changedAt) / 1000;
-  const { scene, cue } = deck[index];
+  const { scene, cue, theme } = deck[index];
   const u = Math.min(W / 1280, H / 720); // designed at 1280×720
   const slot = W / ORDER.length;
   const floorY = H * 0.88;
@@ -187,6 +193,9 @@ function frame(now: number) {
 
   // ----- overlay -----
   ctx.clearRect(0, 0, W, H);
+  folkMix += ((theme === 'folk' ? 1 : 0) - folkMix) * Math.min(1, dt * 2.2);
+  const finale = theme === 'folk' && scene.kind === 'lyric' && deck[index + 1]?.theme !== 'folk';
+  folk.background(W, H, t, dt, u, folkMix, finale ? easeOut(age / 3) : 0);
   const fade = easeOut(age / 0.5);
   const rise = (1 - fade) * 18 * u;
   const reveal = easeOut(age / 0.9);
@@ -232,7 +241,11 @@ function frame(now: number) {
     ctx.globalAlpha = fade;
   };
 
-  if (scene.kind === 'wait') {
+  if (theme === 'folk') {
+    ctx.globalAlpha = fade;
+    if (scene.kind === 'title') folk.title(W, H, scene.title, scene.artist, age, u);
+    else if (scene.kind === 'lyric') folk.lyric(W, H, scene.lines, age, u, finale);
+  } else if (scene.kind === 'wait') {
     const size = Math.min(H * 0.5, W * 0.3);
     const qx = W * 0.3 - size / 2;
     const qy = H * 0.12;

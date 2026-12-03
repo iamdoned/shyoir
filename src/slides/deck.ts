@@ -25,6 +25,8 @@ export interface Slide {
   scene: Scene;
   /** Cue for whoever presses "next" (shown with N). */
   cue: string;
+  /** 'folk' = song 1's own look (paper, flowers, no stage). */
+  theme?: 'folk';
 }
 
 /** [section] → slides → lines */
@@ -56,8 +58,8 @@ export function parseLyrics(text: string): Record<string, Line[][]> {
 export function buildDeck(): Slide[] {
   const L = parseLyrics(lyricsText);
   const deck: Slide[] = [
-    { scene: { kind: 'title', title: '노래가 되면 예쁠거야', artist: '산만한시선' }, cue: '첫 곡 시작 전' },
-    ...(L.song1 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
+    { scene: { kind: 'title', title: '노래가 되면 예쁠거야', artist: '산만한시선' }, cue: '첫 곡 시작 전', theme: 'folk' },
+    ...(L.song1 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음', theme: 'folk' as const })),
     // intermission: everyone gets the page on their phone, then how to play it
     { scene: { kind: 'wait' }, cue: '인터미션 · 다들 QR 찍을 때까지 띄워 두기' },
     { scene: { kind: 'howto' }, cue: '사용법 안내 후 다음' },
