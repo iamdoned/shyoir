@@ -2,6 +2,7 @@
 // that's your group. Up/down picks the note, sideways leans over and adds the rich layers. Every group's
 // sound is fetched as soon as the page opens (nobody knows yet which character they'll pick).
 // Three ways to show where the notes are (switch at the top): A ladder rungs, B halo rings, C your trail.
+// The audience sees A (ladder + a faint trail); ?mock shows the A/B/C switch and the "원음 비교" button.
 // ?v=ladder|halo|trace, ?voice=choir|boys, ?raw (recordings as they are: no colour, no reverb), ?wet=0..1, ?mute.
 import { GROUPS, voicePlan } from '../shared/score.ts';
 import { AudioHub, ChoirEngine } from '../play/audio.ts';
@@ -56,6 +57,7 @@ const opts: GuideOptions = {
 };
 const view = mountGuide(document.getElementById('scene') as HTMLCanvasElement, document.getElementById('ui') as HTMLCanvasElement, opts);
 
+if (params.has('mock')) for (const id of ['variants', 'raw']) document.getElementById(id)!.hidden = false;
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('#variants button')];
 const show = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === variant)));
 buttons.forEach((b) =>
