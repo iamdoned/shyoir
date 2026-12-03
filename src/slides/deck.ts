@@ -66,7 +66,7 @@ export function buildDeck(): Slide[] {
   for (let rep = 0; rep < 2; rep++) {
     for (let k = 0; k < 4; k++) {
       deck.push({
-        scene: { kind: 'choir', part: k, lines: L.chorus?.[k] ?? [], label: rep ? '후렴 · 다시 한 번' : '후렴', rich: rep === 1 },
+        scene: { kind: 'choir', part: k, lines: (rep ? (L.chorus2 ?? L.chorus) : L.chorus)?.[k] ?? [], label: rep ? '후렴 · 다시 한 번' : '후렴', rich: rep === 1 },
         cue: '이 가사 줄이 끝나면 다음',
       });
     }
