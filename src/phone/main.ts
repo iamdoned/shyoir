@@ -2,7 +2,7 @@
 // that's your group. Up/down picks the note, sideways leans over and adds the rich layers. Every group's
 // sound is fetched as soon as the page opens (nobody knows yet which character they'll pick).
 // Three ways to show where the notes are (switch at the top): A ladder rungs, B halo rings, C your trail.
-// ?v=ladder|halo|trace, ?voice=choir|boys, ?plain (no per-phone colour), ?wet=0..1, ?mute.
+// ?v=ladder|halo|trace, ?voice=choir|boys, ?raw (recordings as they are: no colour, no reverb), ?wet=0..1, ?mute.
 import { GROUPS, voicePlan } from '../shared/score.ts';
 import { AudioHub, ChoirEngine } from '../play/audio.ts';
 import { FixedClock } from '../guide/clock.ts';
@@ -40,7 +40,7 @@ const opts: GuideOptions = {
   engines,
   mine: null,
   marker: variant,
-  ignore: '#variants',
+  ignore: '#variants, #raw',
   hint: '캐릭터를 꾹 누른 채 위아래로 · 옆으로 밀면 풍성하게',
   onFirstTap: () => {
     tapped = true;
@@ -67,3 +67,15 @@ buttons.forEach((b) =>
   }),
 );
 show();
+
+// A/B: the recordings as they are (no colour, no reverb) vs. the processed sound — switches live
+const raw = document.getElementById('raw')!;
+const showRaw = () => {
+  raw.setAttribute('aria-pressed', String(hub.raw));
+  raw.textContent = hub.raw ? '원음 (효과 끔)' : '원음 비교';
+};
+raw.addEventListener('click', () => {
+  hub.raw = !hub.raw;
+  showRaw();
+});
+showRaw();

@@ -86,9 +86,9 @@ export function noteName(midi: number, withOctave = true): string {
 
 // ---------- voices ----------
 // Two recorded sets (public/audio/voice/<set>/<MIDI>.wav, made by scripts/import-voices.ts).
-// Each phone blends the two in its own random ratio (mix 0 = all choir, 1 = all boys), so no two phones
-// sound quite alike. Pushing sideways brings both sets up to full and adds the choir an octave below
-// and the boys an octave up.
+// Each phone sings in one of them (mix 0 = choir, 1 = boys; in-between blends exist but two recordings
+// on one note smear). Pushing sideways brings in the other set and adds the choir an octave below and
+// the boys an octave up.
 export type VoiceSet = 'choir' | 'boys';
 export const VOICE_SETS: VoiceSet[] = ['choir', 'boys'];
 
@@ -117,8 +117,8 @@ export function voicePlan(g: GroupDef, mix: number): VoicePlan {
       { file: `boys/${n}`, level: b },
     ].filter((l) => l.level > 0.05);
     rich[n] = [
-      { file: `choir/${n}`, level: 0.8 },
-      { file: `boys/${n}`, level: 0.8 },
+      { file: `choir/${n}`, level: 0.6 },
+      { file: `boys/${n}`, level: 0.6 },
       ...(g.rich[n] ?? []).map((m) => ({ file: `choir/${m}`, level: 0.7 })),
       { file: `boys/${n + 12}`, level: 0.3 },
     ];

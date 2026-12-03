@@ -642,27 +642,32 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
       const base = singing[gi] ? 0.5 : gi === focus ? 0.28 : 0.16;
       const noteY = (n: number) => L.floorY - hp * stretchFor(g, n);
 
-      if (kind === 'trace') {
+      if (kind !== 'halo') {
+        // what you just sang, flowing off to the left (full in C, a soft echo in A)
+        const life = kind === 'trace' ? 2.6 : 1.8;
+        const strength = kind === 'trace' ? 1 : 0.45;
         const tr = trails[gi];
         const prev = tr[tr.length - 1];
         // eased, so the spring's wobble reads as a smooth melody line
         tr.push({ t, y: prev?.on ? prev.y + (headY - prev.y) * Math.min(1, dt * 9) : headY, on: singing[gi] });
-        while (tr.length && t - tr[0].t > 2.6) tr.shift();
+        while (tr.length && t - tr[0].t > life) tr.shift();
         const speed = L.slot * 0.55;
         for (const [w, al, lift] of [[11, 0.1, 0], [3.2, 0.9, 0.15], [1.1, 0.5, 0.8]] as const) {
-          ctx.lineWidth = w * u * (1 + 0.4 * a.rich);
+          ctx.lineWidth = w * u * (1 + 0.4 * a.rich) * (kind === 'trace' ? 1 : 0.8);
           for (let k = 1; k < tr.length; k++) {
             const p0 = tr[k - 1];
             const p1 = tr[k];
             if (!p0.on || !p1.on) continue;
-            const age = (t - p1.t) / 2.6;
-            ctx.strokeStyle = rgba(gi, al * (1 - age) ** 1.5, lift);
+            const age = (t - p1.t) / life;
+            ctx.strokeStyle = rgba(gi, al * strength * (1 - age) ** 1.5, lift);
             ctx.beginPath();
             ctx.moveTo(cx - (t - p0.t) * speed, p0.y);
             ctx.lineTo(cx - (t - p1.t) * speed, p1.y);
             ctx.stroke();
           }
         }
+      }
+      if (kind === 'trace') {
         // where the notes are: small beads on the right of the character
         g.notes.forEach((n, k) => {
           const lit = singing[gi] && k === near ? (onNote ? 1 : 0.5) : 0;

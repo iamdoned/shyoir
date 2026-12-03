@@ -6,8 +6,9 @@
 // soon as those are in), then the sideways layers in the background, joining the running loops in phase.
 // A single tap later only has to unlock the AudioContext (iOS) and start the loops.
 //
-// Every phone also gets its own colour (Colour, random per session): a few cents off pitch, its own
-// vibrato, a brighter or darker tone and its own choir/boys blend — a room of phones sounds like a crowd.
+// Every phone also gets its own colour (Colour, random on every load): one of the two voice sets, a few
+// cents off pitch and a slightly brighter or darker tone — a room of phones sounds like a crowd, while
+// each phone on its own stays close to the recording. ?raw plays the recordings as they are (A/B check).
 import type { VoicePlan } from '../shared/score.ts';
 
 export interface VoiceState {
@@ -24,7 +25,7 @@ const RELEASE = 0.9; // seconds to fade out when the finger lifts
 const RICH_BOOST = 0.3;
 
 const REVERB_SECONDS = 2.6;
-const REVERB_WET = 0.35;
+const REVERB_WET = 0.2;
 
 /** Synthetic hall: decaying stereo noise that darkens as it fades (no audio file needed). */
 function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
@@ -61,33 +62,18 @@ export interface Colour {
 }
 
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-function sessionValue<T>(key: string, make: () => T): T {
-  try {
-    const kept = sessionStorage.getItem(key);
-    if (kept) return JSON.parse(kept) as T;
-  } catch {
-    /* storage blocked or bad value */
-  }
-  const v = make();
-  try {
-    sessionStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* fine */
-  }
-  return v;
-}
-
-/** Random per phone, kept for the session. ?voice=choir|boys pins the blend, ?plain turns the colour off. */
+/** Random per phone, new on every load. ?voice=choir|boys pins the set, ?plain turns the colour off. */
 export function pickColour(): Colour {
   const params = new URLSearchParams(location.search);
-  const c = sessionValue<Colour>('shyoir-colour', () => ({
-    cents: Math.round(rand(-8, 8)),
-    vibratoHz: +rand(4.4, 6.2).toFixed(2),
-    vibratoCents: Math.round(rand(0, 12)),
-    bright: +rand(-5, 4).toFixed(1),
-    body: +rand(-3, 3).toFixed(1),
-    mix: +Math.random().toFixed(2),
-  }));
+  // the first version (extra vibrato, blended sets, strong EQ) sounded artificial — kept subtle now
+  const c: Colour = {
+    cents: Math.round(rand(-5, 5)),
+    vibratoHz: 5,
+    vibratoCents: 0, // the recordings already have their own vibrato; adding more sounded fake
+    bright: +rand(-2, 2).toFixed(1),
+    body: +rand(-1.5, 1.5).toFixed(1),
+    mix: Math.random() < 0.5 ? 0 : 1, // one set per phone: two recordings on one note smear each other
+  };
   if (params.has('plain')) Object.assign(c, { cents: 0, vibratoCents: 0, bright: 0, body: 0 });
   const v = params.get('voice');
   if (v === 'choir') c.mix = 0;
@@ -105,6 +91,9 @@ export class AudioHub {
   readonly colour = pickColour();
   private wet: GainNode;
   private bus: GainNode;
+  private shelves: BiquadFilterNode[] = [];
+  private engineList: ChoirEngine[] = [];
+  private rawMode = false;
   private activity = new Map<object, number>();
   private meters: AnalyserNode[] = [];
 
@@ -113,19 +102,14 @@ export class AudioHub {
     const nav = navigator as Navigator & { audioSession?: { type: string } };
     if (nav.audioSession) nav.audioSession.type = 'playback';
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
-    // a gentle glue compressor, then a hard limiter so several voices + reverb never clip the speaker
-    const glue = this.ctx.createDynamicsCompressor();
-    glue.threshold.value = -18;
-    glue.knee.value = 12;
-    glue.ratio.value = 3;
-    glue.attack.value = 0.02;
-    glue.release.value = 0.25;
+    // only a limiter on the peaks (no compression on the body of the sound), so it never clips the speaker
+    const glue = this.ctx.createGain();
     const limiter = this.ctx.createDynamicsCompressor();
-    limiter.threshold.value = -6;
+    limiter.threshold.value = -3;
     limiter.knee.value = 0;
     limiter.ratio.value = 20;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.1;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
     const makeup = this.ctx.createGain();
     makeup.gain.value = 1;
     const master = this.ctx.createGain();
@@ -157,7 +141,9 @@ export class AudioHub {
     high.frequency.value = 3000;
     high.gain.value = this.colour.bright;
     low.connect(high).connect(bus);
+    this.shelves = [low, high];
     this.out = low;
+    if (new URLSearchParams(location.search).has('raw')) this.raw = true;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') void this.unlock();
     });
@@ -188,6 +174,23 @@ export class AudioHub {
 
   get running() {
     return this.ctx.state === 'running';
+  }
+
+  /** Recordings as they are (no colour, no reverb), switchable live for an A/B check. */
+  get raw() {
+    return this.rawMode;
+  }
+  set raw(on: boolean) {
+    this.rawMode = on;
+    const t = this.ctx.currentTime;
+    this.shelves[0].gain.setTargetAtTime(on ? 0 : this.colour.body, t, 0.05);
+    this.shelves[1].gain.setTargetAtTime(on ? 0 : this.colour.bright, t, 0.05);
+    this.wet.gain.setTargetAtTime(on ? 0 : REVERB_WET, t, 0.05);
+    this.engineList.forEach((e) => e.setDetune(on ? 0 : this.colour.cents));
+  }
+  /** Engines register so raw mode can reach their pitch. */
+  addEngine(e: ChoirEngine) {
+    this.engineList.push(e);
   }
 
   /** Reverb send level (0 = dry). */
@@ -255,7 +258,8 @@ export class ChoirEngine {
     this.master.gain.value = 0;
     this.master.connect(hub.out);
     const c = hub.colour;
-    this.rate = 2 ** (c.cents / 1200);
+    this.rate = 2 ** ((hub.raw ? 0 : c.cents) / 1200);
+    hub.addEngine(this);
     const osc = hub.ctx.createOscillator();
     osc.frequency.value = c.vibratoHz;
     this.lfo = hub.ctx.createGain();
@@ -326,6 +330,7 @@ export class ChoirEngine {
     src.loop = true;
     src.playbackRate.value = this.rate;
     this.lfo.connect(src.playbackRate);
+    this.sources.push(src);
     const gain = ctx.createGain();
     gain.gain.value = 0;
     src.connect(gain).connect(this.master);
@@ -336,6 +341,12 @@ export class ChoirEngine {
 
   get playing() {
     return this.started;
+  }
+
+  private sources: AudioBufferSourceNode[] = [];
+  setDetune(cents: number) {
+    this.rate = 2 ** (cents / 1200);
+    for (const src of this.sources) src.playbackRate.setTargetAtTime(this.rate, this.hub.ctx.currentTime, 0.05);
   }
 
   set(state: VoiceState) {

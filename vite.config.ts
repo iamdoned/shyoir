@@ -21,6 +21,7 @@ export default defineConfig({
         guide: resolve(import.meta.dirname, 'guide.html'),
         follow: resolve(import.meta.dirname, 'follow.html'),
         phone: resolve(import.meta.dirname, 'phone.html'),
+        slides: resolve(import.meta.dirname, 'slides.html'),
       },
     },
   },
