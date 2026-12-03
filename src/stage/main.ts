@@ -8,10 +8,11 @@ import { connect } from '../common/net.ts';
 import { mountControls } from '../common/controls.ts';
 import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
-import { GROUPS, PRACTICE_ORDER, STEPS, noteName } from '../shared/score.ts';
+import { EXTRA_CHARACTER, GROUPS, PRACTICE_ORDER, STAGE_COLUMN, STEPS, noteName } from '../shared/score.ts';
 import type { GroupCrowd } from '../shared/protocol.ts';
 
-const ORDER: CharKey[] = ['Bob', 'Tori', 'KeKe', 'Leon'];
+// slot i = GROUPS[i] for i < 3, then Leon; STAGE_COLUMN says where each slot stands
+const ORDER: CharKey[] = [...GROUPS.map((g) => g.character as CharKey), EXTRA_CHARACTER.character as CharKey];
 const LEON = 3;
 
 const glCanvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -159,7 +160,7 @@ function layout() {
   const slot = W / ORDER.length;
   const floorY = H * 0.72;
   const base = Math.min((H * 0.34) / 236, (slot * 0.72) / 205);
-  return { slot, floorY, horizon: H * 0.6, base, x: (i: number) => slot * (i + 0.5) };
+  return { slot, floorY, horizon: H * 0.6, base, x: (i: number) => slot * (STAGE_COLUMN[i] + 0.5) };
 }
 
 // ---------- animation ----------

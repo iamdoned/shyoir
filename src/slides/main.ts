@@ -9,14 +9,15 @@
 import QRCode from 'qrcode';
 import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
-import { GROUPS, STEPS } from '../shared/score.ts';
+import { EXTRA_CHARACTER, GROUPS, STAGE_COLUMN, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
 import { buildDeck, type Line, type Scene } from './deck.ts';
 import { Folk, loadFolkFonts } from './folk.ts';
 
 const params = new URLSearchParams(location.search);
 const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
-const ORDER: CharKey[] = ['Bob', 'Tori', 'KeKe', 'Leon'];
+// slot i = GROUPS[i] for i < 3, then Leon; STAGE_COLUMN says where each slot stands
+const ORDER: CharKey[] = [...GROUPS.map((g) => g.character as CharKey), EXTRA_CHARACTER.character as CharKey];
 const SINGERS = GROUPS.length;
 const RANGE = 1.9;
 const FONT = `-apple-system, 'Apple SD Gothic Neo', 'Pretendard', system-ui, sans-serif`;
@@ -64,13 +65,25 @@ window.addEventListener('keydown', (e) => {
   else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) go(index - 1);
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(deck.length - 1);
-  else if (e.key === 'b' || e.key === 'B' || e.key === '.') black = !black;
-  else if (e.key === 'n' || e.key === 'N') showCue = !showCue;
-  else if (e.key === 'f' || e.key === 'F') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+  // letters by physical key (e.code), so they work with a Korean keyboard layout too
+  else if (e.code === 'KeyB' || e.key === '.') black = !black;
+  else if (e.code === 'KeyN') showCue = !showCue;
+  else if (e.code === 'KeyF') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   else return;
   e.preventDefault();
 });
+/** Clickable look switches for the chorus marks (mockup only), set each frame they're drawn. */
+let switches: { x: number; y: number; w: number; h: number; style: MarkStyle }[] = [];
+const hitSwitch = (x: number, y: number) => switches.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+window.addEventListener('pointermove', (e) => {
+  document.body.style.cursor = hitSwitch(e.clientX, e.clientY) ? 'pointer' : 'none';
+});
 window.addEventListener('pointerdown', (e) => {
+  const hit = hitSwitch(e.clientX, e.clientY);
+  if (hit) {
+    markStyle = hit.style;
+    return;
+  }
   if (e.button === 2) go(index - 1);
   else go(index + (e.clientX < window.innerWidth * 0.15 ? -1 : 1));
 });
@@ -111,12 +124,14 @@ const icons = ORDER.map((k) => {
   return im;
 });
 /** Chord change number m (0 = into bar 2): which groups move, and which way (+1 up, -1 down). */
-function changeAt(m: number): { g: number; dir: number }[] {
+/** Chord change number m (0 = into bar 2): which groups move, which way (+1 up, -1 down), and where
+ *  they land among their own notes (lvl of n: 0 = lowest). */
+function changeAt(m: number): { g: number; dir: number; lvl: number; n: number }[] {
   const n = STEPS.length;
   const s = (m + 1) % n;
   const prev = STEPS[(s - 1 + n) % n].notes;
   const cur = STEPS[s].notes;
-  return GROUPS.map((_, g) => ({ g, dir: Math.sign((cur[g] ?? 0) - (prev[g] ?? 0)) })).filter((c) => c.dir !== 0);
+  return GROUPS.map((gd, g) => ({ g, dir: Math.sign((cur[g] ?? 0) - (prev[g] ?? 0)), lvl: gd.notes.indexOf(cur[g]), n: gd.notes.length })).filter((c) => c.dir !== 0);
 }
 // three looks for the marks, to choose from (V cycles, ?mark=a|b|c)
 type MarkStyle = 'a' | 'b' | 'c';
@@ -125,7 +140,7 @@ const MARK_NAMES: Record<MarkStyle, string> = { a: 'A · 아이콘 + 화살표',
 let markStyle: MarkStyle = (MARK_STYLES as string[]).includes(params.get('mark') ?? '') ? (params.get('mark') as MarkStyle) : 'a';
 let markShownAt = -1e9;
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 'v' && e.key !== 'V') return;
+  if (e.code !== 'KeyV') return;
   markStyle = MARK_STYLES[(MARK_STYLES.indexOf(markStyle) + 1) % MARK_STYLES.length];
   markShownAt = performance.now();
 });
@@ -231,7 +246,7 @@ function frame(now: number) {
       if (since > 140) a.blinkAt = now + 2200 + Math.random() * 3800;
     }
     const scale = base * ART[key].scale;
-    const x = slot * (i + 0.5) + a.lean * slot * 0.1;
+    const x = slot * (STAGE_COLUMN[i] + 0.5) + a.lean * slot * 0.1;
     const width = arts[i] ? arts[i].widthO * scale : 100;
     chars.push({ x, y: floorY, scale, stretch: a.stretch, sway: a.lean * 2.4 + Math.sin(t * 1.1 + a.phase) * 0.25, open: a.open, blink, glow: a.glow, lit: a.lit });
     spots.push({ x, intensity: a.lit * a.lit, color: ART[key].light, width: width * 0.62, shadow: (width * 0.45) / Math.sqrt(a.stretch) });
@@ -243,6 +258,7 @@ function frame(now: number) {
   folkMix += ((theme === 'folk' ? 1 : 0) - folkMix) * Math.min(1, dt * 2.2);
   const finale = theme === 'folk' && scene.kind === 'lyric' && deck[index + 1]?.theme !== 'folk';
   folk.background(W, H, t, dt, u, folkMix, finale ? easeOut(age / 3) : 0);
+  switches = [];
   emptyMix += ((scene.kind === 'intermission' ? 1 : 0) - emptyMix) * Math.min(1, dt * 1.4);
   emptyStage(emptyMix, t, dt, u);
   const fade = easeOut(age / 0.5);
@@ -289,12 +305,12 @@ function frame(now: number) {
         const left = W / 2 - w / 2;
         const cy = y + MARK_ROW * px * 0.5 + rise;
         const size = px * 0.98;
-        const step = size * (markStyle === 'c' ? 1.6 : 1.25);
-        const items: { g: number; dir: number; x: number; n: number }[] = [];
+        const step = size * (markStyle === 'c' ? 1.8 : 1.45);
+        const items: { g: number; dir: number; lvl: number; n: number; x: number; no: number }[] = [];
         for (const m of l.marks) {
           const x = left + ctx.measureText(l.text.slice(0, m)).width + (m >= l.text.length ? fpx * 0.5 : fpx * 0.3);
           const moves = changeAt(markNo);
-          moves.forEach((mv, j) => items.push({ ...mv, x: x + (j - (moves.length - 1) / 2) * step, n: markNo }));
+          moves.forEach((mv, j) => items.push({ ...mv, x: x + (j - (moves.length - 1) / 2) * step, no: markNo }));
           markNo++;
         }
         // keep neighbours from overlapping: push right, then pull the whole row back if it ran long
@@ -302,8 +318,8 @@ function frame(now: number) {
         const over = items.length ? items[items.length - 1].x - (left + w + step * 0.5) : 0;
         if (over > 0) for (let k = items.length - 1; k >= 0; k--) items[k].x = Math.min(items[k].x - over * 0.5, k < items.length - 1 ? items[k + 1].x - step : Infinity);
         for (const it of items) {
-          ctx.globalAlpha = a * easeOut((age - 0.25 - 0.05 * it.n) / 0.4);
-          markIcon(it.g, it.dir, it.x, cy, size, t, u);
+          ctx.globalAlpha = a * easeOut((age - 0.25 - 0.05 * it.no) / 0.4);
+          markIcon(it.g, it.dir, it.lvl, it.n, it.x, cy, size, t, u);
         }
         ctx.globalAlpha = a;
         y += MARK_ROW * px;
@@ -354,9 +370,9 @@ function frame(now: number) {
       text(b, cx, y + 44 * u, 26 * u, rgba(k === 0 ? 1 : k === 1 ? 2 : 0, 1, 0.3), 900);
     });
     ctx.globalAlpha = fade;
-    // a ghost finger on Tori
+    // a ghost finger on the third's character
     const a = anim[1];
-    const hx = slot * 1.5 + a.lean * slot * 0.1;
+    const hx = slot * (STAGE_COLUMN[1] + 0.5) + a.lean * slot * 0.1;
     const hy = floorY - heightPx(1) * a.stretch;
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.strokeStyle = 'rgba(255,255,255,0.55)';
@@ -375,7 +391,7 @@ function frame(now: number) {
     const g = scene.group;
     text(`연습 ${scene.n}/3`, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
     text(`${GROUPS[g].part} · ${GROUPS[g].character} 팀`, W * 0.08, H * 0.1 + 52 * u, 50 * u, rgba(g, 1, 0.25), 900, 'left');
-    text(`${GROUPS[g].character}를 누르고 따라 불러요`, W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
+    text(`${GROUPS[g].character}${GROUPS[g].character === 'Bob' ? '을' : '를'} 누르고 따라 불러요`, W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
     lanes([g], W * 0.14, W * 0.92, H * 0.3, H * 0.56, reveal, t, u);
     smallQr(u);
   } else if (scene.kind === 'choir') {
@@ -388,6 +404,21 @@ function frame(now: number) {
         ctx.globalAlpha = fade;
       }
       words(scene.lines, H * CHORUS_BOX[0], H * CHORUS_BOX[1], song2Px(u));
+      // look switches (mockup): A · B · C, top right
+      ctx.globalAlpha = 1;
+      switches = MARK_STYLES.map((st, k) => ({ x: W - (3 - k) * 46 * u - 16 * u, y: 16 * u, w: 40 * u, h: 32 * u, style: st }));
+      for (const r of switches) {
+        const on = r.style === markStyle;
+        ctx.fillStyle = on ? 'rgba(255,211,107,0.95)' : 'rgba(255,255,255,0.12)';
+        ctx.beginPath();
+        ctx.roundRect(r.x, r.y, r.w, r.h, r.h / 2);
+        ctx.fill();
+        ctx.font = font(900, 16 * u);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = on ? '#241b33' : 'rgba(255,255,255,0.7)';
+        ctx.fillText(r.style.toUpperCase(), r.x + r.w / 2, r.y + r.h / 2 + 6 * u);
+      }
+      ctx.globalAlpha = fade;
     } else {
       // choir alone: the practice slide again, all three parts together
       text(scene.label, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
@@ -453,7 +484,7 @@ function drawIcon(gi: number, x: number, y: number, size: number, rot = 0) {
 }
 
 /** One chord-change mark above a word: the character whose note moves, and which way. */
-function markIcon(gi: number, dir: number, x: number, y: number, size: number, t: number, u: number) {
+function markIcon(gi: number, dir: number, lvl: number, n: number, x: number, y: number, size: number, t: number, u: number) {
   const bob = Math.sin(t * 2.2 + gi * 1.3) * 1.5 * u;
   const col = rgba(gi, 1, 0.35);
   const arrow = (ax: number, ay: number, s: number) => {
@@ -466,7 +497,7 @@ function markIcon(gi: number, dir: number, x: number, y: number, size: number, t
     ctx.fill();
   };
   if (markStyle !== 'c') {
-    // a soft glow in the character's colour so the darker ones (Bob) still read on the dark stage
+    // a soft glow in the character's colour so the darker ones still read on the dark stage
     const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 0.75);
     halo.addColorStop(0, rgba(gi, 0.4, 0.2));
     halo.addColorStop(1, rgba(gi, 0));
@@ -475,9 +506,22 @@ function markIcon(gi: number, dir: number, x: number, y: number, size: number, t
     ctx.arc(x, y, size * 0.75, 0, Math.PI * 2);
     ctx.fill();
   }
+  /** Where the part sits now among its notes: a tiny column of dots, the current one lit. */
+  const levels = (lx: number, ly: number) => {
+    const gap = size * 0.27;
+    for (let k = 0; k < n; k++) {
+      const yy = ly + ((n - 1) / 2 - k) * gap;
+      const on = k === lvl;
+      ctx.fillStyle = on ? rgba(gi, 1, 0.45) : 'rgba(255,255,255,0.28)';
+      ctx.beginPath();
+      ctx.arc(lx, yy, (on ? 4.2 : 2.6) * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
   if (markStyle === 'a') {
-    drawIcon(gi, x - size * 0.18, y + bob, size);
-    arrow(x + size * 0.42, y + bob - dir * size * 0.08, size * 0.3);
+    drawIcon(gi, x - size * 0.3, y + bob, size);
+    arrow(x + size * 0.3, y + bob - dir * size * 0.08, size * 0.3);
+    levels(x + size * 0.62, y + bob);
   } else if (markStyle === 'b') {
     // the character nods the way the note goes, leaving a little trail
     const lift = -dir * size * 0.16;
@@ -490,9 +534,10 @@ function markIcon(gi: number, dir: number, x: number, y: number, size: number, t
     }
     ctx.restore();
     drawIcon(gi, x, y + lift + bob, size, -dir * 0.22);
+    levels(x + size * 0.55, y + bob);
   } else {
     // a soft chip in the character's colour
-    const cw = size * 1.45;
+    const cw = size * 1.7;
     const ch = size * 1.05;
     ctx.fillStyle = rgba(gi, 0.32, 0.1);
     ctx.strokeStyle = rgba(gi, 0.85, 0.3);
@@ -501,12 +546,13 @@ function markIcon(gi: number, dir: number, x: number, y: number, size: number, t
     ctx.roundRect(x - cw / 2, y - ch / 2 + bob, cw, ch, ch / 2);
     ctx.fill();
     ctx.stroke();
-    drawIcon(gi, x - size * 0.2, y + bob, size * 0.82);
+    drawIcon(gi, x - size * 0.36, y + bob, size * 0.82);
     ctx.strokeStyle = col;
     ctx.lineWidth = 2.4 * u;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const ax = x + size * 0.38;
+    levels(x + size * 0.5, y + bob);
+    const ax = x + size * 0.2;
     const ay = y + bob;
     const s = size * 0.16;
     ctx.beginPath();

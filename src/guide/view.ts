@@ -12,11 +12,12 @@
 //                    room can read their part off one screen
 import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
-import { GROUPS, STEPS, type GroupDef } from '../shared/score.ts';
+import { EXTRA_CHARACTER, GROUPS, STAGE_COLUMN, STEPS, type GroupDef } from '../shared/score.ts';
 import type { ChoirEngine } from '../play/audio.ts';
 import { BEATS, BEAT, HALF, RICH_FROM, STARTS, TOTAL, blended, bounds, clamp, easeCos, mod, richAt, stepAt, type SongClock } from './clock.ts';
 
-const ORDER: CharKey[] = ['Bob', 'Tori', 'KeKe', 'Leon'];
+// slot i = GROUPS[i] for i < 3, then Leon; STAGE_COLUMN says where each slot stands
+const ORDER: CharKey[] = [...GROUPS.map((g) => g.character as CharKey), EXTRA_CHARACTER.character as CharKey];
 const LEON = 3;
 const SINGERS = GROUPS.length; // ORDER[i] is GROUPS[i] for i < SINGERS
 const RANGE = 1.9; // stretch from the lowest to the highest note
@@ -101,7 +102,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     const floorY = H * 0.8;
     // free play has no guide above the heads, so the characters get more of the screen
     const base = Math.min((slot * 0.92) / 205, (H * (opts.marker ? 0.19 : 0.15)) / 236);
-    return { slot, floorY, horizon: H * 0.66, base, x: (i: number) => slot * (i + 0.5) };
+    return { slot, floorY, horizon: H * 0.66, base, x: (i: number) => slot * (STAGE_COLUMN[i] + 0.5) };
   }
 
   // ----- effects -----
@@ -130,7 +131,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
       opts.onFirstTap?.();
     }
     lastTouch = performance.now();
-    let i = mine ?? clamp(Math.floor(e.clientX / layout().slot), 0, ORDER.length - 1);
+    let i = mine ?? STAGE_COLUMN.indexOf(clamp(Math.floor(e.clientX / layout().slot), 0, ORDER.length - 1));
     if (i === LEON) {
       anim[LEON].vel += 2.5; // not singing yet: just a hop
       return;
@@ -503,7 +504,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
 
   /**
    * Every group's line in its own lane (high voices on top), all on one time axis with a shared "now",
-   * so a chord change lines up across the lanes — Bob's half-bar drop shows up between Tori's turns.
+   * so a chord change lines up across the lanes — the root's half-bar drop shows up between the third's turns.
    */
   function drawLanes(T: number, singing: boolean[], u: number, top: number, bottom: number) {
     const laneH = (bottom - top) / SINGERS;
@@ -512,7 +513,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     const x0 = nowX - W * 0.06;
     const x1 = W + 6;
     const tauAt = (x: number) => T + (x - nowX) / pxPerSec;
-    const row = (gi: number) => SINGERS - 1 - gi; // KeKe on top, Bob at the bottom
+    const row = (gi: number) => SINGERS - 1 - gi; // fifth on top, root at the bottom
     const noteY = (gi: number, note: number) => {
       const g = GROUPS[gi];
       const k = Math.max(0, g.notes.indexOf(note));
