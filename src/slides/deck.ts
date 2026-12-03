@@ -9,11 +9,17 @@ export type Scene =
   | { kind: 'wait' }
   | { kind: 'howto' }
   | { kind: 'title'; title: string; artist: string; sub?: string }
-  | { kind: 'lyric'; lines: string[] }
+  | { kind: 'lyric'; lines: Line[] }
   | { kind: 'practice'; group: number; n: number }
-  /** Two bars of the 8-bar choir part: part 0..3. */
-  | { kind: 'choir'; part: number; lines: string[]; label: string; rich: boolean }
+  /** One 8-bar pass of the choir part, with its words (none = choir only). */
+  | { kind: 'choir'; lines: Line[]; label: string; rich: boolean }
   | { kind: 'end' };
+
+/** A sung line and, optionally, its Korean meaning ("> " line under it in lyrics.txt). */
+export interface Line {
+  text: string;
+  ko?: string;
+}
 
 export interface Slide {
   scene: Scene;
@@ -22,10 +28,10 @@ export interface Slide {
 }
 
 /** [section] → slides → lines */
-export function parseLyrics(text: string): Record<string, string[][]> {
-  const out: Record<string, string[][]> = {};
+export function parseLyrics(text: string): Record<string, Line[][]> {
+  const out: Record<string, Line[][]> = {};
   let sec = '';
-  let cur: string[] = [];
+  let cur: Line[] = [];
   const flush = () => {
     if (sec && cur.length) (out[sec] ??= []).push(cur);
     cur = [];
@@ -38,7 +44,10 @@ export function parseLyrics(text: string): Record<string, string[][]> {
       flush();
       sec = head[1];
     } else if (!line) flush();
-    else cur.push(line);
+    else if (line.startsWith('>')) {
+      const last = cur[cur.length - 1];
+      if (last) last.ko = line.slice(1).trim();
+    } else cur.push({ text: line });
   }
   flush();
   return out;
@@ -59,17 +68,14 @@ export function buildDeck(): Slide[] {
     ...(L.song2 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
   ];
   for (let p = 0; p < CHOIR_ONLY_PASSES; p++) {
-    for (let k = 0; k < 4; k++) {
-      deck.push({ scene: { kind: 'choir', part: k, lines: [], label: '합창', rich: false }, cue: '2마디마다 다음 (코드 2개)' });
-    }
+    deck.push({ scene: { kind: 'choir', lines: [], label: '합창', rich: false }, cue: '합창 8마디가 끝나면 다음' });
   }
   for (let rep = 0; rep < 2; rep++) {
-    for (let k = 0; k < 4; k++) {
-      deck.push({
-        scene: { kind: 'choir', part: k, lines: (rep ? (L.chorus2 ?? L.chorus) : L.chorus)?.[k] ?? [], label: rep ? '후렴 · 다시 한 번' : '후렴', rich: rep === 1 },
-        cue: '이 가사 줄이 끝나면 다음',
-      });
-    }
+    const words = (rep ? (L.chorus2 ?? L.chorus) : L.chorus) ?? [];
+    deck.push({
+      scene: { kind: 'choir', lines: words.flat(), label: rep ? '후렴 · 다시 한 번' : '후렴', rich: rep === 1 },
+      cue: '후렴 8마디가 끝나면 다음',
+    });
   }
   deck.push({ scene: { kind: 'end' }, cue: '마지막 화면' });
   return deck;

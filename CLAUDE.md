@@ -60,11 +60,11 @@
 - 배포: **GitHub Pages**(정적만). 캐릭터 이미지는 공개돼도 괜찮다고 작성자 확인(비상업·단기·검색하면 나옴).
 - 슬라이드 `/slides.html`([src/slides/](src/slides/)): 무대 스타일(캐릭터·키컬러 선율) 유지 + 인지성 우선, The Last Boring Slide처럼 장면 연출. 시안 https://claude.ai/artifact/MCwZkPE78fdovhqwzY6GJG (비공개).
   - 조작: →/Space/클릭 = 다음, ←/우클릭/왼쪽 15% 클릭 = 이전, B 검은 화면, N 큐 메모, F 전체화면, `?s=N` 바로 가기, `?qr=` QR 주소(기본 GitHub Pages).
-  - 순서는 `buildDeck()`([src/slides/deck.ts](src/slides/deck.ts)): 대기 QR → 사용법 → 1곡 가사 → 연습(Bob → KeKe → Tori) → 2곡 가사 → 합창만(`CHOIR_ONLY_PASSES`, 기본 1회 × 2마디씩 4장) → 후렴 2번(2번째에 "옆으로 밀기" 안내) → 마지막 화면.
+  - 순서는 `buildDeck()`([src/slides/deck.ts](src/slides/deck.ts)): 대기 QR → 사용법 → 1곡 가사 → 연습(Bob → KeKe → Tori) → 2곡 가사 → 합창만(`CHOIR_ONLY_PASSES`, 기본 1회) → 후렴 2번(2번째에 "옆으로 밀기" 안내) → 마지막 화면. 합창·후렴은 8마디 한 바퀴 = 한 장(세 그룹 선율 레인 + 그 단락 가사). 가사는 작성자가 나눈 단락 = 한 장(2026-12-03 작성자 요청). 1곡 마지막 "아, 예쁠 거야" 반복은 한 줄짜리 한 장으로 유지.
   - 대기: 큰 QR. 1곡 산만한시선「노래가 되면 예쁠거야」: 가사만(폰 안 씀), 몇 줄씩 끊어 넘김.
   - 2곡 Coldplay「Fix You」: 가사 → 2절 끝나면 합창만 하는 구간 잠시 → 후렴(합창 같이) 2번 → 잔잔한 마지막 화면. 합창 8마디 = `score.ts`.
   - 연습: 기타 루프 틀고 한 그룹씩. 정지 화면, 넘길 때마다 근음(Bob) → 5음(KeKe) → 3음(Tori).
-  - 가사는 Claude가 지어내거나 기억으로 쓰지 않는다(저작권) → 작성자가 준 가사만 [src/slides/lyrics.txt](src/slides/lyrics.txt)에 넣는다(2026-12-03 두 곡 다 들어감): `[song1]`/`[song2]`/`[chorus]`/`[chorus2]`(후렴 2번째, 가사 다름) 구역, 빈 줄 = 다음 장, `//` 주석. `[chorus]`는 합창 8마디를 2마디씩 4장.
+  - 가사는 Claude가 지어내거나 기억으로 쓰지 않는다(저작권) → 작성자가 준 가사만 [src/slides/lyrics.txt](src/slides/lyrics.txt)에 넣는다(2026-12-03 두 곡 다 들어감): `[song1]`/`[song2]`/`[chorus]`/`[chorus2]`(후렴 2번째, 가사 다름) 구역, 빈 줄 = 다음 장, `//` 주석. `> ` 줄 = 바로 윗줄의 한글 해석(Fix You, 번역투 피해서 Claude가 씀 — 작성자가 고쳐도 됨).
   - Leon은 작성자가 따로 구상 중 — 그대로 둔다.
 - 아래 서버·도우미 화면(`/follow.html`)·`/`(서버 동기 폰)은 보험으로 남겨 둔다.
 

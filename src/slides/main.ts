@@ -11,7 +11,7 @@ import { ART, type CharKey } from '../common/gfx/art.ts';
 import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
 import { GROUPS, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
-import { buildDeck, type Scene } from './deck.ts';
+import { buildDeck, type Line, type Scene } from './deck.ts';
 
 const params = new URLSearchParams(location.search);
 const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
@@ -143,7 +143,7 @@ function frame(now: number) {
           lit = 1;
         } else lit = 0.25;
       } else if (scene.kind === 'choir') {
-        target = stretchFor(i, noteAt(i, scene.part * 8 + 0.01));
+        target = stretchFor(i, noteAt(i, 0.01));
         sing = true;
         lit = 1;
         lean = scene.rich ? 0.75 + 0.15 * Math.sin(t * 0.9 + i) : 0;
@@ -210,6 +210,28 @@ function frame(now: number) {
     ctx.restore();
   };
 
+  /** Sung lines (with their Korean meaning under each, smaller) fitted between top and bottom; returns
+   *  the y where the block ends. */
+  const words = (lines: Line[], top: number, bottom: number, maxPx: number) => {
+    const KO = 0.56;
+    const unit = lines.reduce((h, l) => h + 1 + (l.ko ? KO * 1.35 : 0), 0) + 0.45 * (lines.length - 1);
+    const px = Math.min(maxPx, (bottom - top) / unit);
+    let y = top + (bottom - top - unit * px) / 2;
+    lines.forEach((l, k) => {
+      ctx.globalAlpha = fade * easeOut((age - 0.12 * k) / 0.45);
+      y += px * 0.86;
+      glowText(l.text, W / 2, y, px, '#ffffff', 'rgba(170,150,255,0.45)', 800);
+      y += px * 0.14;
+      if (l.ko) {
+        y += px * KO * 1.12;
+        text(l.ko, W / 2, y, px * KO, 'rgba(236,228,255,0.85)', 700);
+        y += px * KO * 0.23;
+      }
+      y += px * 0.45;
+    });
+    ctx.globalAlpha = fade;
+  };
+
   if (scene.kind === 'wait') {
     const size = Math.min(H * 0.5, W * 0.3);
     const qx = W * 0.3 - size / 2;
@@ -252,17 +274,7 @@ function frame(now: number) {
     text(scene.artist, W / 2, H * 0.36 + 56 * u, 28 * u, 'rgba(255,255,255,0.7)', 700);
     if (scene.sub) text(scene.sub, W / 2, H * 0.36 + 110 * u, 26 * u, rgba(2, 1, 0.3), 800);
   } else if (scene.kind === 'lyric') {
-    const lines = scene.lines;
-    const px = 64 * u;
-    const y0 = H * 0.4 - ((lines.length - 1) * px * 1.3) / 2;
-    lines.forEach((l, k) => {
-      ctx.globalAlpha = fade * easeOut((age - 0.12 * k) / 0.45);
-      glowText(l, W / 2, y0 + k * px * 1.3, px, '#ffffff', 'rgba(170,150,255,0.45)', 800);
-    });
-    ctx.globalAlpha = fade * 0.4;
-    const next = deck[index + 1]?.scene;
-    const nextLine = next && (next.kind === 'lyric' || next.kind === 'choir') ? next.lines[0] : undefined;
-    if (nextLine) text(nextLine, W / 2, y0 + lines.length * px * 1.3 + 30 * u, 30 * u, 'rgba(255,255,255,0.9)', 700);
+    words(scene.lines, H * 0.06, H * 0.7, 66 * u);
   } else if (scene.kind === 'practice') {
     const g = scene.group;
     text(`연습 ${scene.n}/3`, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
@@ -271,13 +283,15 @@ function frame(now: number) {
     melody([g], 0, TOTAL_BEATS, W * 0.08, W * 0.92, H * 0.3, H * 0.52, reveal, u, true);
     smallQr(u);
   } else if (scene.kind === 'choir') {
-    text(`${scene.label}  ·  ${scene.part + 1}/4`, W / 2, H * 0.075, 20 * u, 'rgba(255,255,255,0.55)', 800);
-    if (scene.lines.length) glowText(scene.lines.join('  '), W / 2, H * 0.155, 54 * u, '#ffffff', 'rgba(170,150,255,0.45)', 800);
-    else glowText('아 —', W / 2, H * 0.155, 48 * u, 'rgba(255,255,255,0.85)', 'rgba(170,150,255,0.45)', 800);
-    melody([2, 1, 0], scene.part * 8, scene.part * 8 + 8, W * 0.12, W * 0.94, H * 0.21, H * 0.5, reveal, u, false);
+    text(scene.label, W / 2, H * 0.06, 20 * u, 'rgba(255,255,255,0.55)', 800);
+    const sung = scene.lines.length > 0;
+    if (sung) words(scene.lines, H * 0.085, H * 0.42, 48 * u);
+    else glowText('아 —', W / 2, H * 0.17, 56 * u, 'rgba(255,255,255,0.9)', 'rgba(170,150,255,0.45)', 800);
+    ctx.globalAlpha = fade;
+    melody([2, 1, 0], 0, TOTAL_BEATS, W * 0.12, W * 0.94, H * (sung ? 0.52 : 0.25), H * (sung ? 0.66 : 0.58), reveal, u, false);
     if (scene.rich) {
       ctx.globalAlpha = fade * (0.75 + 0.25 * Math.sin(t * 4));
-      text(`옆으로 밀어서 더 풍성하게  ${'›'.repeat(1 + (Math.floor(t * 2.5) % 3))}`, W / 2, H * 0.56, 26 * u, rgba(2, 1, 0.35), 900);
+      text(`옆으로 밀어서 더 풍성하게  ${'›'.repeat(1 + (Math.floor(t * 2.5) % 3))}`, W / 2, H * 0.465, 24 * u, rgba(2, 1, 0.35), 900);
     }
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
@@ -306,9 +320,9 @@ function describe(s: Scene): string {
     case 'wait': return 'QR';
     case 'howto': return '사용법';
     case 'title': return `제목 ${s.title}`;
-    case 'lyric': return `가사 "${s.lines[0] ?? ''}"`;
+    case 'lyric': return `가사 "${s.lines[0]?.text ?? ''}"`;
     case 'practice': return `연습 ${GROUPS[s.group].character}`;
-    case 'choir': return `${s.label} ${s.part + 1}/4`;
+    case 'choir': return s.label;
     case 'end': return '마지막 화면';
   }
 }
@@ -339,7 +353,8 @@ function melody(groups: number[], b0: number, b1: number, x0: number, x1: number
       ctx.fillStyle = 'rgba(255,255,255,0.4)';
       if (bars) {
         if ((b - b0) % 4 === 0) ctx.fillText(`${(b - b0) / 4 + 1}`, xOf(b + 2), bottom + 26 * u);
-      } else ctx.fillText(`${((b - b0) % 4) + 1}`, xOf(b + 0.5), top - 12 * u);
+      } else if (span <= 8) ctx.fillText(`${((b - b0) % 4) + 1}`, xOf(b + 0.5), top - 12 * u);
+      else if ((b - b0) % 4 === 0) ctx.fillText(`${(b - b0) / 4 + 1}`, xOf(b + 2), top - 12 * u);
     }
   }
   // half bars (Bob's drop) get a soft marker
