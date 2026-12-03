@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0b1c" />
+    <title>shyoir</title>
+    <style>html,body{overscroll-behavior:none;background:#0d0b1c;height:100%;margin:0;overflow:hidden}body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:700 12px -apple-system,Apple SD Gothic Neo,system-ui,sans-serif}#scene,#ui{width:100%;height:100%;display:block;position:fixed;inset:0}#variants{left:50%;top:max(12px, env(safe-area-inset-top));background:#ffffff14;border-radius:999px;gap:4px;padding:4px;display:flex;position:fixed;transform:translate(-50%)}#variants button{white-space:nowrap;color:#ffffffb3;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:999px;padding:7px 12px}#variants button[aria-pressed=true]{color:#241b33;background:#f1e9ff}#raw{right:12px;bottom:max(14px, env(safe-area-inset-bottom));color:#ffffffbf;font:inherit;cursor:pointer;background:#ffffff1a;border:0;border-radius:999px;padding:7px 12px;position:fixed}[hidden]{display:none!important}#raw[aria-pressed=true]{color:#2a2033;background:#ffd36b}</style>
+    <script type="module" crossorigin src="./assets/phone-vgtQUOPn.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/score-BFJhJCWG.js">
+    <link rel="modulepreload" crossorigin href="./assets/audio-h4Z1X_vZ.js">
+    <link rel="modulepreload" crossorigin href="./assets/clock-Dd132Jvo.js">
+    <link rel="modulepreload" crossorigin href="./assets/stage-gl-RI0JsCH8.js">
+    <link rel="modulepreload" crossorigin href="./assets/view-QR24WO0a.js">
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <canvas id="ui"></canvas>
+    <div id="variants" hidden>
+      <button type="button" data-v="ladder">A 사다리+선율</button>
+      <button type="button" data-v="halo">B 빛의 고리</button>
+      <button type="button" data-v="trace">C 내 선율</button>
+    </div>
+    <button id="raw" type="button" aria-pressed="false" hidden>원음 비교</button>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>shyoir · 무대</title>
+    <style>html,body{background:#0d0b1c;height:100%;margin:0;overflow:hidden}#scene,#ui{width:100%;height:100%;display:block;position:fixed;inset:0}body.pixel #ui{image-rendering:pixelated}#join{color:#2b2118;background:#ffffffd9;border-radius:18px;align-items:center;gap:14px;padding:12px 16px 12px 12px;font-family:-apple-system,Apple SD Gothic Neo,system-ui,sans-serif;display:flex;position:fixed;top:24px;left:24px;box-shadow:0 6px 24px #5032141f}#join img{width:104px;height:104px;display:block}#join b{margin-bottom:4px;font-size:20px;display:block}#join span{opacity:.8;font-size:14px}#join.hidden{display:none}#dock{background:#fbf7f1f5;border-radius:24px;width:min(720px,100% - 32px);padding:16px;position:fixed;bottom:16px;left:50%;transform:translate(-50%);box-shadow:0 10px 40px #50321433}#dock.hidden{display:none}#dock .ctl-next{min-height:90px}#toggles{opacity:0;gap:8px;transition:opacity .3s;display:flex;position:fixed;top:16px;right:16px}#toggles.show,#toggles:hover{opacity:1}#toggles button{color:#5a4a3a;cursor:pointer;background:#ffffffe6;border:0;border-radius:12px;padding:8px 12px;font:600 14px -apple-system,system-ui,sans-serif}</style>
+    <script type="module" crossorigin src="./assets/stage-zmkvhhEV.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/score-BFJhJCWG.js">
+    <link rel="modulepreload" crossorigin href="./assets/browser-B7ph-fiK.js">
+    <link rel="modulepreload" crossorigin href="./assets/net-O454p9xb.js">
+    <link rel="modulepreload" crossorigin href="./assets/controls-CP9qWoTD.js">
+    <link rel="modulepreload" crossorigin href="./assets/stage-gl-RI0JsCH8.js">
+    <link rel="stylesheet" crossorigin href="./assets/controls-CXrsLh-4.css">
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <canvas id="ui"></canvas>
+    <div id="join"><img id="qr" alt="참여 QR 코드" /><div><b>폰으로 같이 노래해요</b><span id="join-url"></span></div></div>
+    <div id="dock" class="hidden"></div>
+    <div id="toggles">
+      <button id="t-controls" type="button">컨트롤 (C)</button>
+      <button id="t-qr" type="button">QR (Q)</button>
+      <button id="t-pixel" type="button">도트 (P)</button>
+      <button id="t-full" type="button">전체화면 (F)</button>
+    </div>
+  </body>
+</html>
