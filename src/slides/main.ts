@@ -12,7 +12,7 @@ import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
 import { GROUPS, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
 import { buildDeck, type Line, type Scene } from './deck.ts';
-import { Folk, loadFolkFonts } from './folk.ts';
+import { Folk, SERIF, loadFolkFonts } from './folk.ts';
 
 const params = new URLSearchParams(location.search);
 const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
@@ -107,6 +107,7 @@ QRCode.toDataURL(QR_URL, { margin: 1, width: 640, color: { dark: '#14102a', ligh
 // song 1's own look
 const folk = new Folk(ctx);
 let folkMix = deck[index].theme === 'folk' ? 1 : 0;
+let curtainMix = deck[index].scene.kind === 'intermission' ? 1 : 0;
 loadFolkFonts(deck.filter((s) => s.theme === 'folk').map((s) => JSON.stringify(s.scene)).join(''));
 
 // rising motes for the calm scenes
@@ -196,6 +197,8 @@ function frame(now: number) {
   folkMix += ((theme === 'folk' ? 1 : 0) - folkMix) * Math.min(1, dt * 2.2);
   const finale = theme === 'folk' && scene.kind === 'lyric' && deck[index + 1]?.theme !== 'folk';
   folk.background(W, H, t, dt, u, folkMix, finale ? easeOut(age / 3) : 0);
+  curtainMix += ((scene.kind === 'intermission' ? 1 : 0) - curtainMix) * Math.min(1, dt * 1.5);
+  curtain(curtainMix, t, u);
   const fade = easeOut(age / 0.5);
   const rise = (1 - fade) * 18 * u;
   const reveal = easeOut(age / 0.9);
@@ -241,7 +244,23 @@ function frame(now: number) {
     ctx.globalAlpha = fade;
   };
 
-  if (theme === 'folk') {
+  if (scene.kind === 'intermission') {
+    ctx.globalAlpha = fade * clamp((curtainMix - 0.7) / 0.3, 0, 1);
+    ctx.font = `italic 400 ${Math.round(40 * u)}px ${SERIF}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(236,200,130,0.92)';
+    ctx.letterSpacing = `${Math.round(8 * u)}px`;
+    ctx.fillText('INTERMISSION', W / 2 + 4 * u, H * 0.47);
+    ctx.letterSpacing = '0px';
+    ctx.strokeStyle = 'rgba(236,200,130,0.5)';
+    ctx.lineWidth = 1.2 * u;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(W / 2 + s * 200 * u, H * 0.47 - 13 * u);
+      ctx.lineTo(W / 2 + s * 270 * u, H * 0.47 - 13 * u);
+      ctx.stroke();
+    }
+  } else if (theme === 'folk') {
     ctx.globalAlpha = fade;
     if (scene.kind === 'title') folk.title(W, H, scene.title, scene.artist, age, u);
     else if (scene.kind === 'lyric') folk.lyric(W, H, scene.lines, age, u, finale);
@@ -255,7 +274,7 @@ function frame(now: number) {
     ctx.fill();
     if (qr) ctx.drawImage(qr, qx, qy + rise, size, size);
     const tx = W * 0.56;
-    text('잠깐 쉬어 갈게요 · 다음 곡은 다 같이', tx, H * 0.27 - 62 * u, 22 * u, rgba(2, 1, 0.35), 800, 'left');
+    text('다음 곡은 다 같이 불러요', tx, H * 0.27 - 62 * u, 22 * u, rgba(2, 1, 0.35), 800, 'left');
     text('폰으로 QR을 찍고', tx, H * 0.27, 46 * u, '#ffffff', 900, 'left');
     text('캐릭터를 눌러보세요', tx, H * 0.27 + 60 * u, 46 * u, '#ffffff', 900, 'left');
     text('소리는 각자 폰에서 나와요 · 무음 모드는 꺼 주세요 🔔', tx, H * 0.27 + 112 * u, 20 * u, 'rgba(255,255,255,0.75)', 700, 'left');
@@ -332,6 +351,7 @@ function frame(now: number) {
 function describe(s: Scene): string {
   switch (s.kind) {
     case 'wait': return 'QR';
+    case 'intermission': return '인터미션 (커튼)';
     case 'howto': return '사용법';
     case 'title': return `제목 ${s.title}`;
     case 'lyric': return `가사 "${s.lines[0]?.text ?? ''}"`;
@@ -434,6 +454,67 @@ function melody(groups: number[], b0: number, b1: number, x0: number, x1: number
     }
     ctx.globalCompositeOperation = 'source-over';
   });
+  ctx.restore();
+}
+
+/** A closed theatre curtain; mix 0 = fully open (panels off to the sides), 1 = closed. */
+function curtain(mix: number, t: number, u: number) {
+  if (mix < 0.002) return;
+  const m = mix < 0.5 ? 4 * mix ** 3 : 1 - (-2 * mix + 2) ** 3 / 2;
+  const half = W / 2 + 12 * u;
+  const off = (1 - m) * (half + 30 * u);
+  ctx.save();
+  for (const side of [-1, 1]) {
+    const x0 = side < 0 ? -off : W / 2 - 12 * u + off;
+    const g = ctx.createLinearGradient(x0, 0, x0 + half, 0);
+    const N = 48;
+    for (let i = 0; i <= N; i++) {
+      const f = i / N;
+      // folds: bunched a little tighter toward the outer edge, a slow ripple over time
+      const ph = (side < 0 ? 1 - f : f) ** 0.85 * Math.PI * 2 * 6.5 + Math.sin(t * 0.6 + f * 4) * 0.25;
+      const shade = 0.5 + 0.5 * Math.cos(ph);
+      const r = Math.round(46 + 112 * shade);
+      const gg = Math.round(6 + 20 * shade);
+      const b = Math.round(14 + 26 * shade);
+      g.addColorStop(f, `rgb(${r},${gg},${b})`);
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, 0, half, H);
+  }
+  // top and bottom fall into shadow; a warm spot in the middle
+  const v = ctx.createLinearGradient(0, 0, 0, H);
+  v.addColorStop(0, 'rgba(0,0,0,0.6)');
+  v.addColorStop(0.3, 'rgba(0,0,0,0.05)');
+  v.addColorStop(0.75, 'rgba(0,0,0,0.1)');
+  v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = m;
+  const spot = ctx.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, W * 0.42);
+  spot.addColorStop(0, 'rgba(255,200,140,0.28)');
+  spot.addColorStop(1, 'rgba(255,200,140,0)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+  // valance with a gold trim
+  const vh = H * 0.1;
+  ctx.fillStyle = '#5a0c18';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(W, 0);
+  ctx.lineTo(W, vh);
+  const n = 9;
+  for (let k = n; k > 0; k--) {
+    const xa = (W * k) / n;
+    const xb = (W * (k - 1)) / n;
+    ctx.quadraticCurveTo((xa + xb) / 2, vh + 26 * u, xb, vh);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(214,170,90,0.85)';
+  ctx.lineWidth = 3 * u;
+  ctx.stroke();
   ctx.restore();
 }
 

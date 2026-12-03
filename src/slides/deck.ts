@@ -7,6 +7,8 @@ export const CHOIR_ONLY_PASSES = 1;
 
 export type Scene =
   | { kind: 'wait' }
+  /** Musical-style intermission: closed curtain, nothing else (the singer talks). */
+  | { kind: 'intermission' }
   | { kind: 'howto' }
   | { kind: 'title'; title: string; artist: string; sub?: string }
   | { kind: 'lyric'; lines: Line[] }
@@ -60,8 +62,9 @@ export function buildDeck(): Slide[] {
   const deck: Slide[] = [
     { scene: { kind: 'title', title: '노래가 되면 예쁠거야', artist: '산만한시선' }, cue: '첫 곡 시작 전', theme: 'folk' },
     ...(L.song1 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음', theme: 'folk' as const })),
-    // intermission: everyone gets the page on their phone, then how to play it
-    { scene: { kind: 'wait' }, cue: '인터미션 · 다들 QR 찍을 때까지 띄워 두기' },
+    // intermission: the curtain closes while the singer talks, opens on the QR, then how to play it
+    { scene: { kind: 'intermission' }, cue: '인터미션 · 멘트 끝나면 다음 (커튼이 열리며 QR)' },
+    { scene: { kind: 'wait' }, cue: '다들 QR 찍을 때까지 띄워 두기' },
     { scene: { kind: 'howto' }, cue: '사용법 안내 후 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay', sub: '합창 연습 · 한 팀씩' }, cue: '기타 루프 틀기 전' },
     { scene: { kind: 'practice', group: 0, n: 1 }, cue: '근음 팀 연습이 끝나면 다음' },

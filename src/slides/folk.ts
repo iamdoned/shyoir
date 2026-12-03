@@ -340,9 +340,9 @@ export class Folk {
     ctx.save();
     ctx.textBaseline = 'alphabetic';
     const y = H * 0.42;
-    this.inkLine(title, W / 2, y, 78 * u, easeInOut((age - 0.3) / 1.6), `700 PXpx ${SERIF}`, INK, W * 0.8);
+    this.inkLine(title, W / 2, y, 78 * u, easeOut((age - 0.1) / 0.8), `700 PXpx ${SERIF}`, INK, W * 0.8);
     // a hand-drawn underline
-    const p = easeInOut((age - 1.4) / 1.0);
+    const p = easeInOut((age - 0.6) / 0.8);
     if (p > 0) {
       ctx.strokeStyle = 'rgba(214,140,130,0.75)';
       ctx.lineWidth = 2.4 * u;
@@ -359,7 +359,7 @@ export class Folk {
       }
       ctx.stroke();
     }
-    ctx.globalAlpha *= easeOut((age - 2.0) / 0.9);
+    ctx.globalAlpha *= easeOut((age - 0.9) / 0.7);
     ctx.font = `400 ${Math.round(54 * u)}px ${PEN}`;
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(176,96,88,0.95)';
@@ -376,13 +376,14 @@ export class Folk {
     const gap = 1.62;
     const px = Math.min(maxPx, (H * 0.6) / (lines.length * gap));
     const y0 = H * 0.44 - ((lines.length - 1) * px * gap) / 2 + px * 0.35;
-    const per = finale ? 2.4 : 1.1;
+    // about as quick as the stage lyrics: each line inks in within half a second
+    const per = finale ? 0.9 : 0.45;
     lines.forEach((l, k) => {
-      const p = easeInOut((age - 0.15 - k * per * 0.6) / per);
+      const p = easeOut((age - 0.05 - k * 0.12) / per);
       this.inkLine(l.text, W / 2, y0 + k * px * gap, px, p, `700 PXpx ${SERIF}`, INK, W * 0.74);
     });
     if (finale) {
-      const p = easeOut((age - 2.6) / 1.5);
+      const p = easeOut((age - 0.9) / 1.2);
       if (p > 0) {
         ctx.globalAlpha *= p * 0.8;
         ctx.font = `400 ${Math.round(34 * u)}px ${PEN}`;
