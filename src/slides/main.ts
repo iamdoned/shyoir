@@ -242,6 +242,7 @@ function frame(now: number) {
     ctx.fill();
     if (qr) ctx.drawImage(qr, qx, qy + rise, size, size);
     const tx = W * 0.56;
+    text('잠깐 쉬어 갈게요 · 다음 곡은 다 같이', tx, H * 0.27 - 62 * u, 22 * u, rgba(2, 1, 0.35), 800, 'left');
     text('폰으로 QR을 찍고', tx, H * 0.27, 46 * u, '#ffffff', 900, 'left');
     text('캐릭터를 눌러보세요', tx, H * 0.27 + 60 * u, 46 * u, '#ffffff', 900, 'left');
     text('소리는 각자 폰에서 나와요 · 무음 모드는 꺼 주세요 🔔', tx, H * 0.27 + 112 * u, 20 * u, 'rgba(255,255,255,0.75)', 700, 'left');

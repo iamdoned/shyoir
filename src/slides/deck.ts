@@ -56,10 +56,11 @@ export function parseLyrics(text: string): Record<string, Line[][]> {
 export function buildDeck(): Slide[] {
   const L = parseLyrics(lyricsText);
   const deck: Slide[] = [
-    { scene: { kind: 'wait' }, cue: '입장 중 띄워 두기' },
-    { scene: { kind: 'howto' }, cue: '사용법 안내 후 다음' },
     { scene: { kind: 'title', title: '노래가 되면 예쁠거야', artist: '산만한시선' }, cue: '첫 곡 시작 전' },
     ...(L.song1 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
+    // intermission: everyone gets the page on their phone, then how to play it
+    { scene: { kind: 'wait' }, cue: '인터미션 · 다들 QR 찍을 때까지 띄워 두기' },
+    { scene: { kind: 'howto' }, cue: '사용법 안내 후 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay', sub: '합창 연습 · 한 팀씩' }, cue: '기타 루프 틀기 전' },
     { scene: { kind: 'practice', group: 0, n: 1 }, cue: '근음 팀 연습이 끝나면 다음' },
     { scene: { kind: 'practice', group: 2, n: 2 }, cue: '5음 팀 연습이 끝나면 다음' },
