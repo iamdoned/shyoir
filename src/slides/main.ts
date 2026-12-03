@@ -51,6 +51,9 @@ let index = clamp(Number(params.get('s')) || 0, 0, deck.length - 1);
 let changedAt = performance.now();
 let black = false;
 let showCue = params.has('notes');
+const CHOIR_BPM = 69;
+let zoom = 1;
+let lastBeat = -1;
 const anim = ORDER.map((_, i) => ({ stretch: 1, vel: 0, open: 0, glow: 0, lean: 0, lit: 0.5, blinkAt: performance.now() + 1000 * i, phase: i * 1.7 }));
 
 function go(i: number) {
@@ -186,7 +189,18 @@ function frame(now: number) {
   const u = Math.min(W / 1280, H / 720); // designed at 1280×720
   const slot = W / ORDER.length;
   const floorY = H * 0.88;
-  const base = Math.min((slot * 0.55) / 205, (H * 0.13) / 236);
+  // the choir-only slide brings the singers forward
+  const alone = scene.kind === 'choir' && !scene.lines.length;
+  zoom += ((alone ? 1.55 : 1) - zoom) * Math.min(1, dt * 3);
+  const base = Math.min((slot * 0.55) / 205, (H * 0.13) / 236) * zoom;
+  // on choir slides everyone sings the 8 bars round and round (the guitar loop's 69 BPM), from bar 1
+  // when the slide appears; Leon hops on 2 and 4
+  const loopBeat = scene.kind === 'choir' ? (age * CHOIR_BPM) / 60 : -1;
+  const beatIn = loopBeat - Math.floor(loopBeat);
+  const accent = loopBeat >= 0 ? Math.exp(-beatIn * 5) : 0;
+  const offbeat = loopBeat >= 0 && Math.floor(loopBeat) % 2 === 1;
+  if (loopBeat >= 0 && Math.floor(loopBeat) !== lastBeat && offbeat) anim[3].vel += 2.4;
+  lastBeat = loopBeat >= 0 ? Math.floor(loopBeat) : -1;
   const heightPx = (i: number) => (arts[i]?.heightO ?? 200) * base * ART[ORDER[i]].scale;
 
   // ----- what each character does on this slide -----
@@ -211,7 +225,7 @@ function frame(now: number) {
           lit = 1;
         } else lit = 0.25;
       } else if (scene.kind === 'choir') {
-        target = stretchFor(i, noteAt(i, 0.01));
+        target = stretchFor(i, noteAt(i, (loopBeat % TOTAL_BEATS) + 0.01));
         sing = true;
         lit = 1;
         lean = scene.rich ? 0.75 + 0.15 * Math.sin(t * 0.9 + i) : 0;
@@ -224,10 +238,14 @@ function frame(now: number) {
       } else if (scene.kind === 'wait') {
         lit = 0.7;
       }
+    } else if (scene.kind === 'choir') {
+      // Leon: a little hop and a "pa" on 2 and 4
+      lit = 0.9;
+      sing = offbeat && beatIn < 0.35;
     } else lit = scene.kind === 'wait' || scene.kind === 'title' ? 0.5 : 0.25;
     a.lit += (lit - a.lit) * Math.min(1, dt * 4);
     a.lean += (lean - a.lean) * Math.min(1, dt * 5);
-    a.open += ((sing ? 0.6 + 0.25 * a.lean + 0.08 * Math.sin(t * 7 + a.phase) : 0) - a.open) * Math.min(1, dt * 8);
+    a.open += ((sing ? 0.52 + 0.25 * a.lean + 0.22 * accent + 0.06 * Math.sin(t * 7 + a.phase) : 0) - a.open) * Math.min(1, dt * 10);
     a.glow += ((sing ? a.lean : 0) - a.glow) * Math.min(1, dt * 4);
     a.vel += (target - a.stretch) * 150 * dt;
     a.vel *= Math.exp(-9 * dt);
@@ -420,11 +438,9 @@ function frame(now: number) {
       }
       ctx.globalAlpha = fade;
     } else {
-      // choir alone: the practice slide again, all three parts together
-      text(scene.label, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
-      text('다 같이 · 아 —', W * 0.08, H * 0.1 + 52 * u, 50 * u, '#ffffff', 900, 'left');
-      text('내 캐릭터의 선을 따라 불러요', W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
-      lanes([2, 1, 0], W * 0.14, W * 0.92, H * 0.28, H * 0.58, reveal, t, u);
+      // choir alone: no words, no graph, just the four of them singing
+      text(scene.label, W / 2, H * 0.09, 22 * u, 'rgba(255,255,255,0.6)', 800);
+      glowText('다 같이 · 아 —', W / 2, H * 0.09 + 56 * u, 50 * u, '#ffffff', 'rgba(170,150,255,0.45)', 900);
     }
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
