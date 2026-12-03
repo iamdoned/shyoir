@@ -151,6 +151,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse) {
   else if (path === '/test') path = '/test.html';
   else if (path === '/guide') path = '/guide.html';
   else if (path === '/follow') path = '/follow.html';
+  else if (path === '/phone') path = '/phone.html';
   const file = normalize(join(DIST, path));
   if (!file.startsWith(DIST)) return void res.writeHead(403).end();
   try {

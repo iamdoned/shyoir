@@ -20,6 +20,7 @@ export default defineConfig({
         test: resolve(import.meta.dirname, 'test.html'),
         guide: resolve(import.meta.dirname, 'guide.html'),
         follow: resolve(import.meta.dirname, 'follow.html'),
+        phone: resolve(import.meta.dirname, 'phone.html'),
       },
     },
   },

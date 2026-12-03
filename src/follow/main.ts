@@ -9,7 +9,7 @@
 //        audience phones' guide lines follow the helper.
 // ?voice=choir|boys, ?wet=0..1 as on the other pages.
 import { GROUPS, voicePlan } from '../shared/score.ts';
-import { AudioHub, ChoirEngine, pickVoice } from '../play/audio.ts';
+import { AudioHub, ChoirEngine, pickMix } from '../play/audio.ts';
 import { connect } from '../common/net.ts';
 import { ElasticClock } from '../guide/clock.ts';
 import { mountGuide } from '../guide/view.ts';
@@ -22,8 +22,8 @@ const LIVE = params.has('live');
 const hub = new AudioHub();
 hub.unlockOnAnyTap();
 if (params.has('wet')) hub.reverb = Number(params.get('wet'));
-const voice = pickVoice();
-const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, voicePlan(g, voice)));
+const mix = pickMix();
+const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, voicePlan(g, mix)));
 let audioLoaded = false;
 let tapped = false;
 const startAudio = () => {

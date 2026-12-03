@@ -50,7 +50,14 @@ export interface GuideOptions {
   lanes?: boolean;
   /** Replaces the idle hint at the bottom. */
   hint?: string;
+  /**
+   * Free play (no song timeline on the phone): no guide line, no bar map — just markers for where each
+   * character's notes are, in one of three styles (mockups): ladder ticks, halo rings, or a trail of what
+   * you just sang.
+   */
+  marker?: Marker;
 }
+export type Marker = 'ladder' | 'halo' | 'trace';
 
 // ---------- colours: each character's key colour, brightened for a dark stage ----------
 const KEY = ORDER.map((k) => ART[k].light.map((c) => Math.round(40 + c * 215)));
@@ -92,7 +99,8 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
   function layout() {
     const slot = W / ORDER.length;
     const floorY = H * 0.8;
-    const base = Math.min((slot * 0.92) / 205, (H * 0.15) / 236);
+    // free play has no guide above the heads, so the characters get more of the screen
+    const base = Math.min((slot * 0.92) / 205, (H * (opts.marker ? 0.19 : 0.15)) / 236);
     return { slot, floorY, horizon: H * 0.66, base, x: (i: number) => slot * (i + 0.5) };
   }
 
@@ -183,6 +191,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     const ghost = holds.size === 0 && now - lastTouch > 3500 && !blocked;
     const pull = L.slot * 0.9; // sideways distance for the full rich layer
     const auto = opts.auto?.() ?? false;
+    const free = opts.marker !== undefined;
     const leadHold = opts.follow !== undefined && !blocked ? holdOf(opts.follow) : null;
 
     // ----- characters -----
@@ -211,8 +220,16 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
           wantLean = clamp(dx / pull, -1, 1);
           sing = held = true;
         } else if (ghost && (i === focus || (opts.follow !== undefined && opts.lanes))) {
-          target = (L.floorY - targetY(i, T)) / hp;
-          wantRich = richAt(T) * 0.85;
+          if (free) {
+            // idle demo: step up and down through the notes, lean over now and then
+            const n = g.notes.length;
+            const k = Math.floor(t / 1.2) % (2 * n - 2 || 1);
+            target = stretchFor(g, g.notes[k < n ? k : 2 * n - 2 - k]);
+            wantRich = Math.max(0, Math.sin(t * 0.45)) ** 2 * 0.8;
+          } else {
+            target = (L.floorY - targetY(i, T)) / hp;
+            wantRich = richAt(T) * 0.85;
+          }
           wantLean = wantRich * (0.8 + 0.2 * Math.sin(t * 0.8));
           sing = true;
         }
@@ -281,7 +298,8 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     const rNow = richAt(T);
     const pulseHz = 1 / beatSec;
 
-    if (!blocked) {
+    if (!blocked && free) drawMarkers(opts.marker!, singing, t, dt, u, L, ghost);
+    if (!blocked && !free) {
       // spawn effects: a few motes always, more in the rich part; a wisp now and then
       const ahead = (W - nowX) / pxPerSec;
       let want = lanes ? 0 : dt * (6 + 22 * rNow + (singing[f] ? 6 : 0));
@@ -365,81 +383,83 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
       }
     }
 
-    // ----- header -----
-    ctx.textAlign = 'left';
-    ctx.font = font(800, 15 * u);
-    ctx.fillStyle = rgba(f, 1, 0.15);
-    ctx.fillText(lanes ? '' : `${GROUPS[f].character} · ${GROUPS[f].part}`, 16 * u, Math.max(30 * u, 26));
+    if (!free) {
+      // ----- header -----
+      ctx.textAlign = 'left';
+      ctx.font = font(800, 15 * u);
+      ctx.fillStyle = rgba(f, 1, 0.15);
+      ctx.fillText(lanes ? '' : `${GROUPS[f].character} · ${GROUPS[f].part}`, 16 * u, Math.max(30 * u, 26));
 
-    // the 8 bars as a little melody map of the focused character: each chord a dash at its height
-    if (!lanes) {
-      const g = GROUPS[f];
-      const barW = Math.min(W * 0.58, 250 * u);
-      const bx = W - 16 * u - barW;
-      const by = 22 * u;
-      const rise = 22 * u;
-      const gap = 3 * u;
-      const inLoop = mod(T, TOTAL);
-      const segY = (i: number) => {
-        const k = g.notes.indexOf(STEPS[i].notes[f]);
-        return by + rise * (g.notes.length > 1 ? 1 - k / (g.notes.length - 1) : 0.5);
-      };
-      ctx.lineCap = 'round';
-      STEPS.forEach((_, i) => {
-        const x = bx + (STARTS[i] / TOTAL) * barW;
-        const w = (BEATS[i] * BEAT * barW) / TOTAL - gap;
-        const y = segY(i);
-        const fill = clamp((inLoop - STARTS[i]) / (BEATS[i] * BEAT), 0, 1);
-        const cur = i === step;
-        if (i < STEPS.length - 1) {
-          ctx.strokeStyle = rgba(f, 0.3);
-          ctx.lineWidth = 1.2 * u;
-          ctx.beginPath();
-          ctx.moveTo(x + w, y);
-          ctx.lineTo(x + w + gap, segY(i + 1));
-          ctx.stroke();
-        }
-        ctx.lineWidth = (cur ? 6 : 4) * u;
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + w, y);
-        ctx.stroke();
-        if (fill > 0) {
-          ctx.strokeStyle = rgba(f, cur ? 1 : 0.6, cur ? 0.25 : 0);
+      // the 8 bars as a little melody map of the focused character: each chord a dash at its height
+      if (!lanes) {
+        const g = GROUPS[f];
+        const barW = Math.min(W * 0.58, 250 * u);
+        const bx = W - 16 * u - barW;
+        const by = 22 * u;
+        const rise = 22 * u;
+        const gap = 3 * u;
+        const inLoop = mod(T, TOTAL);
+        const segY = (i: number) => {
+          const k = g.notes.indexOf(STEPS[i].notes[f]);
+          return by + rise * (g.notes.length > 1 ? 1 - k / (g.notes.length - 1) : 0.5);
+        };
+        ctx.lineCap = 'round';
+        STEPS.forEach((_, i) => {
+          const x = bx + (STARTS[i] / TOTAL) * barW;
+          const w = (BEATS[i] * BEAT * barW) / TOTAL - gap;
+          const y = segY(i);
+          const fill = clamp((inLoop - STARTS[i]) / (BEATS[i] * BEAT), 0, 1);
+          const cur = i === step;
+          if (i < STEPS.length - 1) {
+            ctx.strokeStyle = rgba(f, 0.3);
+            ctx.lineWidth = 1.2 * u;
+            ctx.beginPath();
+            ctx.moveTo(x + w, y);
+            ctx.lineTo(x + w + gap, segY(i + 1));
+            ctx.stroke();
+          }
+          ctx.lineWidth = (cur ? 6 : 4) * u;
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)';
           ctx.beginPath();
           ctx.moveTo(x, y);
-          ctx.lineTo(x + Math.max(1, w * fill), y);
+          ctx.lineTo(x + w, y);
           ctx.stroke();
-        }
-      });
-    }
-    // beat dots under the map (top right in lanes mode)
-    const [, start] = bounds(T);
-    const beatsIn = BEATS[step];
-    const beatNow = Math.min(beatsIn - 1, Math.floor((T - start) / BEAT));
-    const dotsY = lanes ? 24 * u : 22 * u + 22 * u + 20 * u;
-    for (let b = 0; b < beatsIn; b++) {
-      ctx.beginPath();
-      ctx.arc(W - 16 * u - (beatsIn - 1 - b) * 13 * u - 3 * u, dotsY, (b === beatNow ? 4 : 2.6) * u, 0, Math.PI * 2);
-      ctx.fillStyle = b <= beatNow ? rgba(f, 1, 0.3) : 'rgba(255,255,255,0.22)';
-      ctx.fill();
-    }
+          if (fill > 0) {
+            ctx.strokeStyle = rgba(f, cur ? 1 : 0.6, cur ? 0.25 : 0);
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + Math.max(1, w * fill), y);
+            ctx.stroke();
+          }
+        });
+      }
+      // beat dots under the map (top right in lanes mode)
+      const [, start] = bounds(T);
+      const beatsIn = BEATS[step];
+      const beatNow = Math.min(beatsIn - 1, Math.floor((T - start) / BEAT));
+      const dotsY = lanes ? 24 * u : 22 * u + 22 * u + 20 * u;
+      for (let b = 0; b < beatsIn; b++) {
+        ctx.beginPath();
+        ctx.arc(W - 16 * u - (beatsIn - 1 - b) * 13 * u - 3 * u, dotsY, (b === beatNow ? 4 : 2.6) * u, 0, Math.PI * 2);
+        ctx.fillStyle = b <= beatNow ? rgba(f, 1, 0.3) : 'rgba(255,255,255,0.22)';
+        ctx.fill();
+      }
 
-    // the sideways part: announced just before it starts and as it starts
-    const toRich = RICH_FROM * TOTAL - T;
-    if (!blocked && toRich < BEAT * 8 && toRich > -BEAT * 8) {
-      ctx.textAlign = 'center';
-      ctx.globalAlpha = toRich > 0 ? 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * pulseHz) : 1;
-      ctx.fillStyle = rgba(f, 1, 0.2);
-      ctx.font = font(900, 19 * u);
-      const ay = lanes ? lanesBottom + 26 * u : H * 0.2;
-      ctx.fillText(toRich > 0 ? '곧 옆으로도 밀어봐요' : '이제 옆으로 밀어서 더 풍성하게!', W / 2, ay);
-      ctx.font = font(900, 22 * u);
-      ctx.fillText('› › ›', W / 2 + ((t * 0.9) % 1) * 16 * u - 8 * u, ay + 28 * u);
-      ctx.globalAlpha = 1;
-    }
+      // the sideways part: announced just before it starts and as it starts
+      const toRich = RICH_FROM * TOTAL - T;
+      if (!blocked && toRich < BEAT * 8 && toRich > -BEAT * 8) {
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = toRich > 0 ? 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * pulseHz) : 1;
+        ctx.fillStyle = rgba(f, 1, 0.2);
+        ctx.font = font(900, 19 * u);
+        const ay = lanes ? lanesBottom + 26 * u : H * 0.2;
+        ctx.fillText(toRich > 0 ? '곧 옆으로도 밀어봐요' : '이제 옆으로 밀어서 더 풍성하게!', W / 2, ay);
+        ctx.font = font(900, 22 * u);
+        ctx.fillText('› › ›', W / 2 + ((t * 0.9) % 1) * 16 * u - 8 * u, ay + 28 * u);
+        ctx.globalAlpha = 1;
+      }
 
+    }
     // names (+ "나" under this phone's character)
     ctx.textAlign = 'center';
     ORDER.forEach((key, i) => {
@@ -593,6 +613,157 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
       ctx.fillStyle = rgba(gi, singing[gi] ? 0.95 : 0.4, 0.5);
       ctx.beginPath();
       ctx.arc(nowX, y, (singing[gi] ? 6 : 4.5) * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ----- free play markers (mockups A/B/C) -----
+  const trails: { t: number; y: number; on: boolean }[][] = GROUPS.map(() => []);
+  const glints: { gi: number; x: number; y: number; vx: number; vy: number; life: number }[] = [];
+
+  function drawMarkers(kind: Marker, singing: boolean[], t: number, dt: number, u: number, L: ReturnType<typeof layout>, ghost: boolean) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (let gi = 0; gi < SINGERS; gi++) {
+      const g = GROUPS[gi];
+      const a = anim[gi];
+      const cx = L.x(gi) + a.lean * L.slot * 0.14;
+      const hp = heightPx(gi, L);
+      const headY = L.floorY - hp * a.stretch;
+      let near = 0;
+      let best = Infinity;
+      g.notes.forEach((n, k) => {
+        const d = Math.abs(stretchFor(g, n) - a.stretch);
+        if (d < best) (best = d), (near = k);
+      });
+      const onNote = singing[gi] && best < 0.22;
+      const base = singing[gi] ? 0.5 : gi === focus ? 0.28 : 0.16;
+      const noteY = (n: number) => L.floorY - hp * stretchFor(g, n);
+
+      if (kind === 'trace') {
+        const tr = trails[gi];
+        const prev = tr[tr.length - 1];
+        // eased, so the spring's wobble reads as a smooth melody line
+        tr.push({ t, y: prev?.on ? prev.y + (headY - prev.y) * Math.min(1, dt * 9) : headY, on: singing[gi] });
+        while (tr.length && t - tr[0].t > 2.6) tr.shift();
+        const speed = L.slot * 0.55;
+        for (const [w, al, lift] of [[11, 0.1, 0], [3.2, 0.9, 0.15], [1.1, 0.5, 0.8]] as const) {
+          ctx.lineWidth = w * u * (1 + 0.4 * a.rich);
+          for (let k = 1; k < tr.length; k++) {
+            const p0 = tr[k - 1];
+            const p1 = tr[k];
+            if (!p0.on || !p1.on) continue;
+            const age = (t - p1.t) / 2.6;
+            ctx.strokeStyle = rgba(gi, al * (1 - age) ** 1.5, lift);
+            ctx.beginPath();
+            ctx.moveTo(cx - (t - p0.t) * speed, p0.y);
+            ctx.lineTo(cx - (t - p1.t) * speed, p1.y);
+            ctx.stroke();
+          }
+        }
+        // where the notes are: small beads on the right of the character
+        g.notes.forEach((n, k) => {
+          const lit = singing[gi] && k === near ? (onNote ? 1 : 0.5) : 0;
+          ctx.fillStyle = rgba(gi, base * 0.9 + lit * 0.5, 0.3 + lit * 0.4);
+          ctx.beginPath();
+          ctx.arc(cx + L.slot * 0.4, noteY(n), (2.2 + lit * 2) * u, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else {
+        g.notes.forEach((n, k) => {
+          const y = noteY(n);
+          const lit = singing[gi] && k === near ? (onNote ? 1 : 0.55) : 0;
+          const al = base + lit * 0.5;
+          if (kind === 'ladder') {
+            // short rungs on both sides of the head's path
+            for (const side of [-1, 1]) {
+              const x0 = cx + side * L.slot * 0.29;
+              const x1 = cx + side * L.slot * (0.43 + 0.03 * lit);
+              if (lit) {
+                ctx.strokeStyle = rgba(gi, 0.18 * lit);
+                ctx.lineWidth = 12 * u;
+                ctx.beginPath();
+                ctx.moveTo(x0, y);
+                ctx.lineTo(x1, y);
+                ctx.stroke();
+              }
+              ctx.strokeStyle = rgba(gi, al, 0.15 + lit * 0.5);
+              ctx.lineWidth = (2.6 + lit * 2) * u;
+              ctx.beginPath();
+              ctx.moveTo(x0, y);
+              ctx.lineTo(x1, y);
+              ctx.stroke();
+            }
+          } else {
+            // a ring of light around the character at each note height (back half fainter)
+            const rx = L.slot * (0.34 + 0.03 * lit);
+            const ry = rx * 0.2;
+            if (lit) {
+              ctx.strokeStyle = rgba(gi, 0.14 * lit);
+              ctx.lineWidth = 10 * u;
+              ctx.beginPath();
+              ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI);
+              ctx.stroke();
+            }
+            ctx.lineWidth = (1.6 + lit * 1.8) * u;
+            ctx.strokeStyle = rgba(gi, al * 0.35, 0.2);
+            ctx.beginPath();
+            ctx.ellipse(cx, y, rx, ry, 0, Math.PI, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = rgba(gi, al, 0.15 + lit * 0.5);
+            ctx.beginPath();
+            ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI);
+            ctx.stroke();
+          }
+        });
+      }
+      // a few glints when the head sits right on a note
+      if (onNote && Math.random() < dt * (10 + 20 * a.rich)) {
+        glints.push({ gi, x: cx + (Math.random() - 0.5) * L.slot * 0.4, y: headY, vx: (Math.random() - 0.5) * 30, vy: -30 - Math.random() * 50, life: 1 });
+      }
+      // ghost finger on the idle demo
+      if (ghost && gi === focus) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx + a.lean * 30 * u, headY + 30 * u, 22 * u, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      // nudge sideways after holding still for a while
+      const h = holdOf(gi);
+      if (h && !ghost) {
+        const held = (performance.now() - h.at) / 1000;
+        const al = clamp((held - 2) / 0.6, 0, 1) * clamp(1 - a.rich / 0.2, 0, 1);
+        if (al > 0) {
+          ctx.globalAlpha = al;
+          ctx.fillStyle = rgba(gi, 1, 0.3);
+          ctx.textAlign = 'center';
+          ctx.font = `900 ${Math.round(20 * u)}px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif`;
+          ctx.fillText('› ›', cx + ((t * 0.9) % 1) * 14 * u, headY - 34 * u);
+          ctx.font = `800 ${Math.round(12 * u)}px -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif`;
+          ctx.fillText('옆으로 밀면 풍성하게', clamp(cx, 70 * u, W - 70 * u), headY - 58 * u);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+    for (let k = glints.length - 1; k >= 0; k--) {
+      const s = glints[k];
+      s.life -= dt * 1.3;
+      if (s.life <= 0) {
+        glints.splice(k, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      ctx.fillStyle = rgba(s.gi, s.life, 0.5);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2 * u * s.life + 0.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

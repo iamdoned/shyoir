@@ -5,7 +5,10 @@
 // Files are fetched and decoded right away (no gesture needed): the main voice first (a tap can sing as
 // soon as those are in), then the sideways layers in the background, joining the running loops in phase.
 // A single tap later only has to unlock the AudioContext (iOS) and start the loops.
-import { VOICE_SETS, type VoicePlan, type VoiceSet } from '../shared/score.ts';
+//
+// Every phone also gets its own colour (Colour, random per session): a few cents off pitch, its own
+// vibrato, a brighter or darker tone and its own choir/boys blend — a room of phones sounds like a crowd.
+import type { VoicePlan } from '../shared/score.ts';
 
 export interface VoiceState {
   /** Base note to sing, or null for silence. */
@@ -42,14 +45,67 @@ function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   return ir;
 }
 
+/** This phone's voice colour. */
+export interface Colour {
+  /** Fixed detune, cents. */
+  cents: number;
+  vibratoHz: number;
+  /** Extra vibrato on top of the recording's own, cents. */
+  vibratoCents: number;
+  /** High shelf (3 kHz) gain, dB: + brighter, − darker. */
+  bright: number;
+  /** Low shelf (250 Hz) gain, dB. */
+  body: number;
+  /** choir ↔ boys blend, 0..1 (see voicePlan). */
+  mix: number;
+}
+
+const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+function sessionValue<T>(key: string, make: () => T): T {
+  try {
+    const kept = sessionStorage.getItem(key);
+    if (kept) return JSON.parse(kept) as T;
+  } catch {
+    /* storage blocked or bad value */
+  }
+  const v = make();
+  try {
+    sessionStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* fine */
+  }
+  return v;
+}
+
+/** Random per phone, kept for the session. ?voice=choir|boys pins the blend, ?plain turns the colour off. */
+export function pickColour(): Colour {
+  const params = new URLSearchParams(location.search);
+  const c = sessionValue<Colour>('shyoir-colour', () => ({
+    cents: Math.round(rand(-8, 8)),
+    vibratoHz: +rand(4.4, 6.2).toFixed(2),
+    vibratoCents: Math.round(rand(0, 12)),
+    bright: +rand(-5, 4).toFixed(1),
+    body: +rand(-3, 3).toFixed(1),
+    mix: +Math.random().toFixed(2),
+  }));
+  if (params.has('plain')) Object.assign(c, { cents: 0, vibratoCents: 0, bright: 0, body: 0 });
+  const v = params.get('voice');
+  if (v === 'choir') c.mix = 0;
+  if (v === 'boys') c.mix = 1;
+  return c;
+}
+/** The blend part of this phone's colour. */
+export const pickMix = () => pickColour().mix;
+
 /** One AudioContext (+ output chain) shared by every engine on the page. */
 export class AudioHub {
   readonly ctx: AudioContext;
-  /** Engines connect here: headroom → dry + reverb → limiter → speaker. */
+  /** Engines connect here: tone → headroom → dry + reverb → limiter → speaker. */
   readonly out: AudioNode;
+  readonly colour = pickColour();
   private wet: GainNode;
   private bus: GainNode;
-  private engines = 0;
+  private activity = new Map<object, number>();
   private meters: AnalyserNode[] = [];
 
   constructor() {
@@ -91,16 +147,31 @@ export class AudioHub {
     this.wet = this.ctx.createGain();
     this.wet.gain.value = REVERB_WET;
     bus.connect(verb).connect(this.wet).connect(glue);
-    this.out = bus;
+    // this phone's tone
+    const low = this.ctx.createBiquadFilter();
+    low.type = 'lowshelf';
+    low.frequency.value = 250;
+    low.gain.value = this.colour.body;
+    const high = this.ctx.createBiquadFilter();
+    high.type = 'highshelf';
+    high.frequency.value = 3000;
+    high.gain.value = this.colour.bright;
+    low.connect(high).connect(bus);
+    this.out = low;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') void this.unlock();
     });
   }
 
-  /** Each engine on the page takes a share of the headroom (pages that sing three groups at once). */
-  addEngine() {
-    this.engines++;
-    this.bus.gain.value = this.engines ** -0.8; // 3 groups at once → about -7.6 dB
+  /**
+   * Engines report how loud they are (0..1); the bus makes room when several sing at once
+   * (three fingers / three groups → about -7.6 dB), and stays at full level for one.
+   */
+  report(engine: object, level: number) {
+    this.activity.set(engine, level);
+    let sum = 0;
+    for (const v of this.activity.values()) sum += v;
+    this.bus.gain.setTargetAtTime(Math.max(1, sum) ** -0.8, this.ctx.currentTime, 0.05);
   }
 
   /** Peak level right now in dBFS, going into and out of the limiter (tuning / tests). */
@@ -153,25 +224,6 @@ export class AudioHub {
   }
 }
 
-/** This phone's voice set: random, kept for the session; ?voice=choir|boys forces one. */
-export function pickVoice(): VoiceSet {
-  const forced = new URLSearchParams(location.search).get('voice') as VoiceSet | null;
-  if (forced && VOICE_SETS.includes(forced)) return forced;
-  try {
-    const kept = sessionStorage.getItem('shyoir-voice') as VoiceSet | null;
-    if (kept && VOICE_SETS.includes(kept)) return kept;
-  } catch {
-    /* storage blocked */
-  }
-  const v = VOICE_SETS[Math.floor(Math.random() * VOICE_SETS.length)];
-  try {
-    sessionStorage.setItem('shyoir-voice', v);
-  } catch {
-    /* fine */
-  }
-  return v;
-}
-
 interface Voice {
   gain: GainNode;
   /** Linear 0..1 progress, shaped to equal-power when applied. */
@@ -189,6 +241,8 @@ export class ChoirEngine {
   private timer = 0;
   private started = false;
   private t0 = 0; // context time the loops started
+  private rate: number; // playback rate for this phone's detune
+  private lfo: GainNode; // vibrato, feeds every loop's playbackRate
   /** Overall level of this engine (e.g. muting a group in the test page). */
   level = 0.9;
 
@@ -200,12 +254,19 @@ export class ChoirEngine {
     this.master = hub.ctx.createGain();
     this.master.gain.value = 0;
     this.master.connect(hub.out);
-    hub.addEngine();
+    const c = hub.colour;
+    this.rate = 2 ** (c.cents / 1200);
+    const osc = hub.ctx.createOscillator();
+    osc.frequency.value = c.vibratoHz;
+    this.lfo = hub.ctx.createGain();
+    this.lfo.gain.value = this.rate * (2 ** (c.vibratoCents / 1200) - 1);
+    osc.connect(this.lfo);
+    osc.start();
   }
 
   /** Files needed to sing at all. */
   get mainFiles(): string[] {
-    return [...new Set(this.baseNotes.map((n) => this.plan.main[n]))];
+    return [...new Set(this.baseNotes.flatMap((n) => this.plan.main[n].map((l) => l.file)))];
   }
   /** Files only the sideways layers use. */
   get richFiles(): string[] {
@@ -263,11 +324,13 @@ export class ChoirEngine {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
+    src.playbackRate.value = this.rate;
+    this.lfo.connect(src.playbackRate);
     const gain = ctx.createGain();
     gain.gain.value = 0;
     src.connect(gain).connect(this.master);
     const when = Math.max(this.t0, ctx.currentTime + 0.05);
-    src.start(when, (when - this.t0) % buf.duration);
+    src.start(when, ((when - this.t0) * this.rate) % buf.duration);
     this.voices.set(f, { gain, w: 0 });
   }
 
@@ -291,19 +354,20 @@ export class ChoirEngine {
     const envRate = dt / (this.touching ? ATTACK : RELEASE);
     this.env += Math.sign(envTarget - this.env) * Math.min(Math.abs(envTarget - this.env), envRate);
 
-    // target weight per file: the main voice at 1, the sideways layers at rich × their level
+    // target level per file: the main blend, raised by the sideways layers (rich × their level)
     const targets = new Map<string, number>();
     const { note, rich } = this.state;
     if (note !== null) {
-      for (const l of this.plan.rich[note] ?? []) targets.set(l.file, Math.max(targets.get(l.file) ?? 0, rich * l.level));
-      targets.set(this.plan.main[note], 1);
+      for (const l of [...(this.plan.main[note] ?? []), ...(this.plan.rich[note] ?? []).map((r) => ({ ...r, level: r.level * rich }))]) {
+        targets.set(l.file, Math.max(targets.get(l.file) ?? 0, l.level));
+      }
     }
 
     const step = dt / FADE_NOTE;
     const t = this.hub.ctx.currentTime;
     let power = 0;
     for (const [f, v] of this.voices) {
-      const target = targets.get(f) ?? 0;
+      const target = (Math.asin(Math.min(1, targets.get(f) ?? 0)) * 2) / Math.PI; // level → equal-power progress
       v.w += Math.sign(target - v.w) * Math.min(Math.abs(target - v.w), step);
       const g = Math.sin((v.w * Math.PI) / 2); // equal-power shape
       power += g * g;
@@ -312,7 +376,9 @@ export class ChoirEngine {
     // stacked layers are scaled back to one voice's loudness, then lifted by the sideways boost only
     const norm = 1 / Math.sqrt(Math.max(1, power));
     const boost = 1 + RICH_BOOST * (note !== null ? rich : 0);
-    this.master.gain.setTargetAtTime(Math.sin((this.env * Math.PI) / 2) * this.level * boost * norm, t, 0.015);
+    const env = Math.sin((this.env * Math.PI) / 2);
+    this.master.gain.setTargetAtTime(env * this.level * boost * norm, t, 0.015);
+    this.hub.report(this, env);
   }
 
   stop() {

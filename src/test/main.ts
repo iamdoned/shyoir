@@ -3,7 +3,7 @@
 import './style.css';
 import { connect } from '../common/net.ts';
 import { mountControls } from '../common/controls.ts';
-import { AudioHub, ChoirEngine, pickVoice } from '../play/audio.ts';
+import { AudioHub, ChoirEngine, pickMix } from '../play/audio.ts';
 import { GROUPS, STEPS, noteName, voicePlan } from '../shared/score.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -15,8 +15,8 @@ let richMode: RichMode = 'score';
 const enabled = GROUPS.map(() => true);
 
 const hub = new AudioHub();
-const voice = pickVoice();
-const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, voicePlan(g, voice)));
+const mix = pickMix();
+const engines = GROUPS.map((g) => new ChoirEngine(hub, g.notes, voicePlan(g, mix)));
 
 // ---------- loading ----------
 const total = engines.reduce((s, e) => s + e.mainFiles.length, 0);

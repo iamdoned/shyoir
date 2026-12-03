@@ -6,7 +6,7 @@
 import './style.css';
 import { connect } from '../common/net.ts';
 import { GROUPS, voicePlan, type GroupDef } from '../shared/score.ts';
-import { AudioHub, ChoirEngine, pickVoice } from './audio.ts';
+import { AudioHub, ChoirEngine, pickMix } from './audio.ts';
 import { ElasticClock } from '../guide/clock.ts';
 import { mountGuide, type Overlay } from '../guide/view.ts';
 
@@ -68,7 +68,7 @@ function setGroup(g: GroupDef) {
   }
   group = g;
   $('boot').hidden = true;
-  const e = new ChoirEngine(hub, g.notes, voicePlan(g, pickVoice()));
+  const e = new ChoirEngine(hub, g.notes, voicePlan(g, pickMix()));
   engine = e;
   e.load((n, total) => (loadText = `소리 불러오는 중 ${n}/${total}`)).then(
     () => {

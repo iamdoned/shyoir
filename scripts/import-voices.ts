@@ -1,6 +1,6 @@
 // Turns the recorded loops in voice/ into the files the phones play (public/audio/voice/<set>/<MIDI>.wav).
 //
-// Two voice sets (each phone gets one at random; pushing sideways mixes in the other — see voicePlan()):
+// Two voice sets (each phone blends them in its own ratio; pushing sideways adds the rest — see voicePlan()):
 //   choir  <group>_<register>_<note>.wav, e.g. A_mid_D.wav, B_low_F#.wav
 //            group     A = Bob (group 1), B = Tori (group 2), C = KeKe (group 3)
 //            register  mid = the note itself (octave 3 in Logic, C3 = MIDI 60), low = one octave below
