@@ -63,7 +63,7 @@ setInterval(() => apply(follower.tick(performance.now())), 20);
 function status() {
   $('status').textContent = follower.started
     ? `♩ ${Math.round(60000 / follower.beatMs)} · ${follower.pass + 1}번째`
-    : 'Bob을 링 높이에서 누르면 시작';
+    : 'Tori를 링 높이에서 누르면 시작';
 }
 status();
 
@@ -74,7 +74,7 @@ const view = mountGuide($('scene') as HTMLCanvasElement, $('ui') as HTMLCanvasEl
   follow: LEAD_GROUP,
   lanes: true,
   ignore: '#bar',
-  hint: '화면을 꾹 누른 채 Bob 선을 따라가면 KeKe·Tori가 따라와요',
+  hint: '화면을 꾹 누른 채 Tori 선을 따라가면 KeKe·Bob이 따라와요',
   onInput: (gi, note) => {
     if (gi === LEAD_GROUP) apply(follower.input(note, performance.now()));
   },

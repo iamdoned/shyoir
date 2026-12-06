@@ -1,4 +1,4 @@
-// Main screen: Bob · Tori · KeKe · Leon side by side on a spotlit stage (Blob Opera–style).
+// Main screen: KeKe · Tori · Bob · Leon side by side on a spotlit stage (Blob Opera–style).
 // The characters are rendered in WebGL (src/common/gfx); text and numbers are drawn on a 2D overlay.
 // ?demo        simulated crowd, no server (for previews / sharing)
 // ?pixel       start in pixel-art mode (toggle with P)

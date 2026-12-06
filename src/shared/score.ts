@@ -39,9 +39,9 @@ export const GROUPS: GroupDef[] = [
   {
     id: 1,
     name: '그룹 2',
-    character: 'Bob',
-    color: '#3d6b78',
-    colorDark: '#1f3d46',
+    character: 'Tori',
+    color: '#6b4f72',
+    colorDark: '#3b2a40',
     part: '3음',
     notes: [64, 66, 67], // E3, F#3, G3
     rich: { 64: [52], 66: [54], 67: [55] }, // + octave below (voice/B_low_*)
@@ -49,21 +49,21 @@ export const GROUPS: GroupDef[] = [
   {
     id: 2,
     name: '그룹 3',
-    character: 'Tori',
-    color: '#6b4f72',
-    colorDark: '#3b2a40',
+    character: 'Bob',
+    color: '#3d6b78',
+    colorDark: '#1f3d46',
     part: '5음',
     notes: [69, 71], // A3, B3
     rich: { 69: [57], 71: [59] }, // + octave below (voice/C_low_*)
   },
 ];
 
-/** Order to teach the crowd: root (KeKe) → fifth (Tori) → third (Bob). */
+/** Order to teach the crowd: root (KeKe) → fifth (Bob) → third (Tori). */
 export const PRACTICE_ORDER = [0, 2, 1];
 
 /** Where each stage slot stands, left to right: slots are groups 0..2 then Leon, and the stage reads
- *  root · fifth · third · Leon (KeKe · Tori · Bob · Leon), the order the crowd learns them. */
-export const STAGE_COLUMN = [0, 2, 1, 3];
+ *  root · third · fifth · Leon (KeKe · Tori · Bob · Leon). */
+export const STAGE_COLUMN = [0, 1, 2, 3];
 
 /** Fourth character: on stage only for now (staccato high A on 2 & 4 comes later). */
 export const EXTRA_CHARACTER = { character: 'Leon', color: '#9ccc3c', colorDark: '#4f6e12' };
