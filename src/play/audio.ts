@@ -497,15 +497,23 @@ export class ChoirEngine {
 }
 
 /**
- * Leon's part: short staccato one-shots, not loops. A tap plays one of the A takes at random (never the
- * same one twice in a row, so a run of taps sounds like a person, not a sample); `withD` adds a D take on
- * top (pushing sideways, or tapping while someone else is pushing sideways).
+ * Leon's part: short staccato one-shots, not loops, several takes stacked like a few people at once.
+ * A tap plays 3–5 of the five A takes (4 most often, then 5, then 3 — about 4 on average), each with its
+ * own hair of pitch and timing. When the D comes in (pushing sideways, or tapping while someone else
+ * pushes sideways) everything plays: all A takes and all D takes.
  */
 export class LeonVoice {
   static readonly FILES = { a: ['a01', 'a02', 'a03', 'a04', 'a05'], d: ['d01', 'd02', 'd03'] };
+  /** How many A takes a plain tap stacks: 4 (50%), 5 (28%), 3 (22%) → 4.06 on average. */
+  static readonly A_COUNT: [number, number][] = [
+    [4, 0.5],
+    [5, 0.28],
+    [3, 0.22],
+  ];
   private buffers = new Map<string, AudioBuffer>();
   private out: GainNode;
-  private lastA = '';
+  /** The A takes the last tap played (a slide sideways then adds the rest + every D). */
+  private lastTap: string[] = [];
   /** Overall level of Leon next to the singing loops. */
   level = 0.8;
 
@@ -532,36 +540,69 @@ export class LeonVoice {
     );
   }
 
-  private pick(list: string[], avoid = '') {
-    const have = list.filter((f) => this.buffers.has(f));
-    const pool = have.length > 1 ? have.filter((f) => f !== avoid) : have;
-    return pool[Math.floor(Math.random() * pool.length)];
+  private have(list: string[]) {
+    return list.filter((f) => this.buffers.has(f));
   }
 
-  private fire(f: string | undefined, gain: number, when = 0) {
-    if (!f) return;
+  private countA() {
+    let r = Math.random();
+    for (const [n, p] of LeonVoice.A_COUNT) if ((r -= p) < 0) return n;
+    return 4;
+  }
+
+  /** Several takes at once, each a little apart in pitch, time and level; scaled so the stack stays near
+   *  one take's loudness plus a bit (takes add up roughly by power). */
+  /** Level of one take in a stack of n: by power up to 5; the full stack (A + D, 8 takes) starts together
+   *  and peaks hard, so it is pulled back more. */
+  private each(n: number) {
+    return (this.level * 1.35) / n ** (n > 5 ? 0.65 : 0.5);
+  }
+  /** The gains of the last tap's takes (a slide sideways turns them down to the full stack's level). */
+  private lastGains: GainNode[] = [];
+
+  private fire(files: string[], when = 0, each = this.each(files.length)) {
+    if (!files.length) return;
     const ctx = this.hub.ctx;
-    const src = ctx.createBufferSource();
-    src.buffer = this.buffers.get(f)!;
-    // this phone's detune, and a hair of random pitch per tap so repeats never sound pasted
-    const cents = (this.hub.raw ? 0 : this.hub.colour.cents) + (Math.random() * 2 - 1) * 6;
-    src.playbackRate.value = 2 ** (cents / 1200);
-    const g = ctx.createGain();
-    g.gain.value = gain * this.level * (0.88 + Math.random() * 0.12);
-    src.connect(g).connect(this.out);
-    src.start(when);
+    const t0 = Math.max(when, ctx.currentTime);
+    this.lastGains = [];
+    for (const f of files) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.buffers.get(f)!;
+      const cents = (this.hub.raw ? 0 : this.hub.colour.cents) + (Math.random() * 2 - 1) * 6;
+      src.playbackRate.value = 2 ** (cents / 1200);
+      const g = ctx.createGain();
+      g.gain.value = each * (0.85 + Math.random() * 0.15);
+      src.connect(g).connect(this.out);
+      src.start(t0 + Math.random() * 0.012);
+      this.lastGains.push(g);
+    }
   }
 
   /** `when`: context time (default now), for the crowd page's scheduled taps. */
   tap(withD: boolean, when = 0) {
-    const a = this.pick(LeonVoice.FILES.a, this.lastA);
-    if (a) this.lastA = a;
-    this.fire(a, withD ? 0.8 : 1, when);
-    if (withD) this.fire(this.pick(LeonVoice.FILES.d), 0.75, when);
+    const a = this.have(LeonVoice.FILES.a);
+    if (withD) {
+      this.lastTap = a;
+      this.fire([...a, ...this.have(LeonVoice.FILES.d)], when);
+      return;
+    }
+    // a random 3–5 of the A takes
+    const shuffled = a.map((f) => [Math.random(), f] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    this.lastTap = shuffled.slice(0, Math.min(a.length, this.countA()));
+    this.fire(this.lastTap, when);
   }
 
-  /** Only the D (the finger was already down and now slides sideways). */
+  /** The finger was already down and now slides sideways: the rest of the A takes and every D join in. */
   addD() {
-    this.fire(this.pick(LeonVoice.FILES.d), 0.75);
+    const all = [...this.have(LeonVoice.FILES.a), ...this.have(LeonVoice.FILES.d)];
+    const rest = all.filter((f) => !this.lastTap.includes(f));
+    const each = this.each(all.length);
+    // the takes already sounding step down to their share of the full stack
+    const now = this.hub.ctx.currentTime;
+    const before = this.lastGains;
+    for (const g of before) g.gain.setTargetAtTime(each * (0.85 + Math.random() * 0.15), now, 0.004);
+    this.lastTap = this.have(LeonVoice.FILES.a);
+    this.fire(rest, 0, each);
+    this.lastGains = [...before, ...this.lastGains];
   }
 }
