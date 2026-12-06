@@ -99,6 +99,7 @@
 - 탭 리스너를 계속 유지: 컨텍스트가 다시 suspended/interrupted 되면(전화, 다른 앱, 화면 잠금) 다음 탭에서 복구, 그동안 "화면을 한 번 더 눌러 주세요".
 - 시작 전 안내: "소리를 키우고, 음악·영상은 멈춰 주세요".
 - **실기기 확인 필요**(이 Mac에선 재현 불가): 아이폰 16에서 유튜브 틀어 둔 채 `…/shyoir/?debug`.
+- 무음 `<audio>`는 AudioContext와 같은 샘플레이트로 만든다(8kHz였을 때 의심: 소리 없음·딜레이·버벅임). 2026-12-07 작성자 폰에서 확인: 기본·`?nokeeper` 둘 다 정상 — 그 전 증상은 **사파리에 오래 열려 있던 옛 탭** 때문이었고 닫고 새로 여니 해결. 폰 테스트는 항상 탭을 새로 열어서.
 
 ## 슬라이드 글꼴 (윈도우 대응)
 - 본문 글꼴을 Pretendard로 고정(맥·윈도우 같은 글자). 웹은 jsDelivr CSS, 파일 하나 버전은 쓰이는 글자 조각만 내장(700/800/900). 1곡은 Gowun Batang·Nanum Pen Script 내장. devDependencies: `pretendard`, `@fontsource/gowun-batang`, `@fontsource/nanum-pen-script`.
