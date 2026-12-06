@@ -293,8 +293,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
       a.stretch += a.vel * dt;
 
       let blink = 0;
-      if (i === LEON) blink = 1;
-      else {
+      {
         const since = now - a.blinkAt;
         if (since > 0) blink = Math.max(0, 1 - Math.abs(since - 70) / 70);
         if (since > 140) a.blinkAt = now + 2200 + Math.random() * 3800;

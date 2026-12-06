@@ -288,7 +288,7 @@ function frame(now: number) {
   ORDER.forEach((key, i) => {
     const a = anim[i];
     let blink = 0;
-    if (i === 3 || scene.kind === 'end') blink = i === 3 ? 1 : 0.85;
+    if (scene.kind === 'end') blink = 0.85;
     else if (stopped) blink = 0;
     else {
       const since = now - a.blinkAt;
