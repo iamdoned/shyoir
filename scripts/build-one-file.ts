@@ -1,14 +1,17 @@
-// Slides as ONE html file that opens straight from disk (file://), no internet: for the venue, where
-// there is no Wi-Fi. Everything is put inside the page — the script, the character pictures, and (when
-// the @fontsource packages are installed) only the pieces of the song-1 fonts the lyrics use.
-//   npm run build:slides-file  →  dist-slides/shyoir-slides.html
+// A page as ONE html file: the script, the character pictures and the fonts it uses all inside.
+//   slides (default): opens straight from disk (file://), no internet — for the venue, where there is no
+//     Wi-Fi.  npm run build:slides-file  →  dist-slides/shyoir-slides.html
+//   --page phone: the audience page as a single request, so ~500 phones arriving at once (some sharing one
+//     carrier address) ask GitHub Pages for 1 file each instead of ~12 (it answers 429 past some rate per
+//     address). The voices are still fetched next to it (audio/…).  →  dist-slides/phone.html
 import { build } from 'vite';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const tmp = join(root, 'dist-slides', '.build');
-const out = join(root, 'dist-slides', 'shyoir-slides.html');
+const page = process.argv.includes('--page') ? process.argv[process.argv.indexOf('--page') + 1] : 'slides';
+const tmp = join(root, 'dist-slides', `.build-${page}`);
+const out = join(root, 'dist-slides', page === 'slides' ? 'shyoir-slides.html' : `${page}.html`);
 rmSync(tmp, { recursive: true, force: true });
 
 await build({
@@ -23,11 +26,11 @@ await build({
     assetsInlineLimit: 100_000_000,
     cssCodeSplit: false,
     modulePreload: false,
-    rollupOptions: { input: join(root, 'slides.html'), output: { codeSplitting: false } },
+    rollupOptions: { input: join(root, `${page}.html`), output: { codeSplitting: false } },
   },
 });
 
-let html = readFileSync(join(tmp, 'slides.html'), 'utf8');
+let html = readFileSync(join(tmp, `${page}.html`), 'utf8');
 const assets = join(tmp, 'assets');
 const js = readdirSync(assets).filter((f) => f.endsWith('.js'));
 if (js.length !== 1) throw new Error(`expected one script, got ${js.join(', ')}`);
@@ -63,7 +66,7 @@ const fonts: [string, string[]][] = [
   ['@fontsource/nanum-pen-script/400.css', ['400']],
   ['pretendard/dist/web/static/pretendard-dynamic-subset.css', ['700', '800', '900']],
 ];
-for (const [rel, weights] of fonts) {
+for (const [rel, weights] of page === 'slides' ? fonts : []) {
   const file = join(root, 'node_modules', rel);
   if (!existsSync(file)) {
     fontNote += ` ${rel.split('/').slice(0, 2).join('/')}`;

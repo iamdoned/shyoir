@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "loadtest": "tsx scripts/loadtest.ts",
     "setup": "npm ci && npm run audio",
-    "build:slides-file": "tsc --noEmit && tsx scripts/build-slides-file.ts"
+    "build:slides-file": "tsc --noEmit && tsx scripts/build-one-file.ts",
+    "build:phone-file": "tsc --noEmit && tsx scripts/build-one-file.ts --page phone"
   },
   "devDependencies": {
     "@fontsource/gowun-batang": "^5.3.1",
