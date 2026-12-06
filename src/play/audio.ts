@@ -252,8 +252,10 @@ export class AudioHub {
   private keeper: HTMLAudioElement | null = null;
   private keepAlive() {
     if (!this.keeper) {
-      const sr = 8000;
-      const n = sr; // 1 s of silence, 16-bit mono WAV
+      // same sample rate as the context: a media element at another rate makes iOS switch the hardware rate,
+      // and the Web Audio side then gets resampled (crackle, lag) or goes silent
+      const sr = this.ctx.sampleRate;
+      const n = Math.round(sr / 2); // 0.5 s of silence, 16-bit mono WAV
       const b = new DataView(new ArrayBuffer(44 + n * 2));
       const str = (o: number, t: string) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
       str(0, 'RIFF');
