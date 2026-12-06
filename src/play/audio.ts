@@ -83,6 +83,30 @@ export function pickColour(): Colour {
 /** The blend part of this phone's colour. */
 export const pickMix = () => pickColour().mix;
 
+/**
+ * The same files on a second CDN (jsDelivr serves the gh-pages branch of the public repo). Used only when
+ * GitHub Pages refuses (429 when hundreds of phones arrive at once — phones behind one carrier NAT share an
+ * address) or the request fails.
+ */
+const MIRROR = location.hostname.endsWith('github.io') ? 'https://cdn.jsdelivr.net/gh/iamdoned/shyoir@gh-pages/' : null;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Fetch a file of the site, retrying with back-off (and the mirror, when there is one) before giving up. */
+async function fetchWithRetry(rel: string): Promise<ArrayBuffer> {
+  let last: unknown = null;
+  for (let attempt = 0; attempt < 7; attempt++) {
+    const base = MIRROR && attempt % 2 === 1 ? MIRROR : import.meta.env.BASE_URL;
+    try {
+      const res = await fetch(base + rel);
+      if (res.ok) return await res.arrayBuffer();
+      last = new Error(`${rel}: ${res.status}`);
+    } catch (err) {
+      last = err;
+    }
+    await sleep(Math.min(8000, 400 * 2 ** attempt) * (0.5 + Math.random()));
+  }
+  throw last;
+}
+
 /** Decoded files, shared by every engine on one context (the crowd page runs many engines on the same files). */
 const decoded = new WeakMap<BaseAudioContext, Map<string, Promise<AudioBuffer>>>();
 function decodeFile(ctx: BaseAudioContext, path: string): Promise<AudioBuffer> {
@@ -90,10 +114,7 @@ function decodeFile(ctx: BaseAudioContext, path: string): Promise<AudioBuffer> {
   if (!m) decoded.set(ctx, (m = new Map()));
   let p = m.get(path);
   if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}audio/voice/${path}.wav`).then(async (res) => {
-      if (!res.ok) throw new Error(`audio ${path}: ${res.status}`);
-      return ctx.decodeAudioData(await res.arrayBuffer());
-    });
+    p = fetchWithRetry(`audio/voice/${path}.wav`).then((buf) => ctx.decodeAudioData(buf));
     p.catch(() => m.delete(path)); // a failed fetch may be retried
     m.set(path, p);
   }

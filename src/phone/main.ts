@@ -34,6 +34,8 @@ Promise.all(engines.map((e) => e.load(() => (loadText = `소리 불러오는 중
     loaded = true;
     if (tapped) start();
     void (async () => {
+      // a random pause first, so a hall of phones that scanned together doesn't ask all at once
+      await new Promise((r) => setTimeout(r, 500 + Math.random() * 3000));
       await leon.load();
       for (const e of engines) await e.loadRich();
     })();
