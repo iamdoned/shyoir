@@ -17,7 +17,7 @@ export type Scene =
   | { kind: 'practice'; group: number; n: number }
   /** One 8-bar pass of the choir part, with its words (none = choir only). `voices` = the groups singing
    *  while the choir builds up (with a light guide line each); left out = everyone, Leon too. */
-  | { kind: 'choir'; lines: Line[]; label: string; rich: boolean; voices?: number[] }
+  | { kind: 'choir'; lines: Line[]; label: string; rich: boolean; voices?: number[]; leon?: boolean }
   | { kind: 'end' };
 
 /** A sung line and, optionally, its Korean meaning ("> " line under it in lyrics.txt). */
@@ -86,8 +86,8 @@ export function buildDeck(): Slide[] {
     { scene: { kind: 'howto' }, cue: '사용법 안내 후 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay', sub: '합창 연습 · 한 팀씩' }, cue: '기타 루프 틀기 전' },
     { scene: { kind: 'practice', group: 0, n: 1 }, cue: '근음 팀 연습이 끝나면 다음' },
-    { scene: { kind: 'practice', group: 1, n: 2 }, cue: '3음 팀 연습이 끝나면 다음' },
-    { scene: { kind: 'practice', group: 2, n: 3 }, cue: '5음 팀 연습이 끝나면 다음' },
+    { scene: { kind: 'practice', group: 2, n: 2 }, cue: '5음 팀 연습이 끝나면 다음' },
+    { scene: { kind: 'practice', group: 1, n: 3 }, cue: '3음 팀 연습이 끝나면 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay' }, cue: '곡 시작 전' },
     ...(L.song2 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
   ];
@@ -101,7 +101,8 @@ export function buildDeck(): Slide[] {
   for (let rep = 0; rep < 2; rep++) {
     const words = (rep ? (L.chorus2 ?? L.chorus) : L.chorus) ?? [];
     deck.push({
-      scene: { kind: 'choir', lines: words.flat(), label: rep ? '후렴 · 다시 한 번' : '후렴', rich: rep === 1 },
+      // the second time round, Leon's tap on 2 and 4 is shown too (in its own row), for those who know it by now
+      scene: { kind: 'choir', lines: words.flat(), label: rep ? '후렴 · 다시 한 번' : '후렴', rich: rep === 1, leon: rep === 1 },
       cue: '후렴 8마디가 끝나면 다음',
     });
   }

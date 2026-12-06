@@ -58,8 +58,8 @@ export const GROUPS: GroupDef[] = [
   },
 ];
 
-/** Order to teach the crowd: the stage order, root (KeKe) → third (Tori) → fifth (Bob). */
-export const PRACTICE_ORDER = [0, 1, 2];
+/** Order to teach the crowd: root (KeKe) → fifth (Bob) → third (Tori) — not the stage order. */
+export const PRACTICE_ORDER = [0, 2, 1];
 
 /** Where each stage slot stands, left to right: slots are groups 0..2 then Leon, and the stage reads
  *  root · third · fifth · Leon (KeKe · Tori · Bob · Leon). */

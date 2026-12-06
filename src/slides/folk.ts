@@ -368,12 +368,12 @@ export class Folk {
   }
 
   /** One stanza, at the one size every song-1 slide uses (set by the longest stanza, `maxLines`). */
-  lyric(W: number, H: number, lines: Line[], age: number, u: number, maxLines: number) {
+  lyric(W: number, H: number, lines: Line[], age: number, u: number, maxLines: number, cap = Infinity) {
     const ctx = this.ctx;
     ctx.save();
     ctx.textBaseline = 'alphabetic';
     const gap = 1.62;
-    const px = Math.min(60 * u, (H * 0.6) / (maxLines * gap));
+    const px = Math.min(60 * u, (H * 0.6) / (maxLines * gap), cap);
     const y0 = H * 0.44 - ((lines.length - 1) * px * gap) / 2 + px * 0.35;
     // about as quick as the stage lyrics: each line inks in within half a second
     lines.forEach((l, k) => {

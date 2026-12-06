@@ -12,7 +12,7 @@ import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
 import { EXTRA_CHARACTER, GROUPS, STAGE_COLUMN, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
 import { buildDeck, type Line, type Scene } from './deck.ts';
-import { Folk, loadFolkFonts } from './folk.ts';
+import { Folk, SERIF, loadFolkFonts } from './folk.ts';
 
 const params = new URLSearchParams(location.search);
 const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
@@ -134,15 +134,46 @@ const unitOf = (lines: Line[]) =>
   lines.reduce((h, l) => h + 1 + (l.ko ? KO * 1.35 : 0) + (l.marks ? MARK_ROW : 0), 0) + GAP * Math.max(0, lines.length - 1);
 const LYRIC_BOX = [0.06, 0.7];
 const CHORUS_BOX = [0.13, 0.68];
+/** Largest size (px) at which every one of `texts` fits in maxW, drawn with font(weight, px). */
+function fitPx(texts: string[], family: string, weight: number, maxW: number) {
+  ctx.font = `${weight} 100px ${family}`;
+  const widest = Math.max(1, ...texts.map((s) => ctx.measureText(s).width));
+  return (100 * maxW) / widest;
+}
+/** Song 2: one size for every slide — tall enough for the biggest stanza AND narrow enough that the
+ *  longest line fits without shrinking (otherwise short lines look bigger than long ones). */
+let song2Memo = { key: '', px: 0 };
 function song2Px(u: number) {
-  let px = 66 * u;
+  const key = `${W}x${H}:${document.fonts?.status}`; // fonts arriving change the widths
+  if (song2Memo.key === key) return song2Memo.px;
+  const sung: string[] = [];
+  const ko: string[] = [];
+  for (const sl of deck) {
+    if (sl.theme === 'folk' || (sl.scene.kind !== 'lyric' && sl.scene.kind !== 'choir')) continue;
+    for (const l of sl.scene.lines) {
+      sung.push(l.text);
+      if (l.ko) ko.push(l.ko);
+    }
+  }
+  let px = Math.min(66 * u, fitPx(sung, FONT, 800, W * 0.86), fitPx(ko, FONT, 700, W * 0.86) / KO);
   for (const sl of deck) {
     if (sl.theme === 'folk') continue;
     const sc = sl.scene;
     if (sc.kind === 'lyric') px = Math.min(px, ((LYRIC_BOX[1] - LYRIC_BOX[0]) * H) / unitOf(sc.lines));
     else if (sc.kind === 'choir' && sc.lines.length) px = Math.min(px, ((CHORUS_BOX[1] - CHORUS_BOX[0]) * H) / unitOf(sc.lines));
   }
+  song2Memo = { key, px };
   return px;
+}
+/** Song 1: the same idea — its size may not go past what the longest line allows. */
+let folkMemo = { key: '', px: 0 };
+function folkCap() {
+  const key = `${W}x${H}:${document.fonts?.status}`; // fonts arriving change the widths
+  if (folkMemo.key !== key) {
+    const lines = deck.flatMap((sl) => (sl.theme === 'folk' && sl.scene.kind === 'lyric' ? sl.scene.lines.map((l) => l.text) : []));
+    folkMemo = { key, px: fitPx(lines, SERIF, 700, W * 0.74) };
+  }
+  return folkMemo.px;
 }
 const FOLK_LINES = Math.max(1, ...deck.map((sl) => (sl.theme === 'folk' && sl.scene.kind === 'lyric' ? sl.scene.lines.length : 1)));
 
@@ -342,7 +373,7 @@ function frame(now: number) {
   } else if (theme === 'folk') {
     ctx.globalAlpha = fade;
     if (scene.kind === 'title') folk.title(W, H, scene.title, scene.artist, age, u);
-    else if (scene.kind === 'lyric') folk.lyric(W, H, scene.lines, age, u, FOLK_LINES);
+    else if (scene.kind === 'lyric') folk.lyric(W, H, scene.lines, age, u, FOLK_LINES, folkCap());
   } else if (scene.kind === 'wait') {
     const size = Math.min(H * 0.5, W * 0.3);
     const qx = W * 0.3 - size / 2;
@@ -404,16 +435,18 @@ function frame(now: number) {
         ctx.globalAlpha = fade;
       }
       words(scene.lines, H * CHORUS_BOX[0], H * CHORUS_BOX[1], song2Px(u));
+      if (scene.leon) leonRow(slot * (STAGE_COLUMN[3] + 0.5), H * 0.72, t, u);
     } else {
       // choir alone: no words, just the characters; while it builds up, each part that has come in gets
-      // a light guide line (high part on top), the newest drawn in, a dot going along with the singing
+      // a light guide line (high part on top), the newest drawn in (no moving playhead: it would never
+      // match the live guitar)
       if (voices?.length) {
         const top = H * 0.08;
         const rowH = (H * 0.36 - top) / BUILD_ROWS.length;
         for (const gi of voices) {
           const row = BUILD_ROWS.indexOf(gi);
           const rv = gi === voices[voices.length - 1] ? reveal : 1;
-          lanes([gi], W * 0.16, W * 0.9, top + row * rowH, top + (row + 1) * rowH, rv, t, u, { soft: true, head: loopBeat % TOTAL_BEATS });
+          lanes([gi], W * 0.16, W * 0.9, top + row * rowH, top + (row + 1) * rowH, rv, t, u, { soft: true });
         }
       }
     }
@@ -450,6 +483,45 @@ function describe(s: Scene): string {
     case 'choir': return s.label;
     case 'end': return '마지막 화면';
   }
+}
+
+/** Leon's part in its own row, apart from the sung lines: two bars of four beats, a tap on 2 and 4.
+ *  Not tied to the clock (the live guitar sets the time) — it only shows the pattern. */
+function leonRow(cx: number, y: number, t: number, u: number) {
+  const L = EXTRA_CHARACTER.color;
+  const gap = 26 * u;
+  const barGap = 18 * u;
+  const width = gap * 7 + barGap;
+  const iconSize = 40 * u;
+  const x0 = cx - width / 2 + iconSize * 0.6;
+  drawIcon(3, x0 - iconSize * 1.1, y + Math.sin(t * 2) * 1.2 * u, iconSize);
+  ctx.save();
+  for (let k = 0; k < 8; k++) {
+    const x = x0 + k * gap + (k >= 4 ? barGap : 0);
+    const tap = k % 2 === 1;
+    ctx.beginPath();
+    if (tap) {
+      ctx.fillStyle = L;
+      ctx.shadowColor = L;
+      ctx.shadowBlur = 10 * u;
+      ctx.arc(x, y, 7.5 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.arc(x, y, 2.6 * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // a thin bar line between the two bars
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1.5 * u;
+  const bx = x0 + 3.5 * gap + barGap / 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, y - 10 * u);
+  ctx.lineTo(bx, y + 10 * u);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** A character drawn small (whole body, fitted to `size` tall), centred at x, y. */
@@ -519,8 +591,8 @@ function markIcon(gi: number, dir: number, lvl: number, n: number, x: number, y:
 /** Guide rows while the choir builds up, top to bottom: fifth, third, root (high part on top). */
 const BUILD_ROWS = [2, 1, 0];
 
-/** `soft`: a lighter line (the choir build-up), `head`: a dot at this beat going along the line. */
-function lanes(groups: number[], x0: number, x1: number, top: number, bottom: number, reveal: number, t: number, u: number, opts: { soft?: boolean; head?: number } = {}) {
+/** `soft`: a lighter line (the choir build-up). */
+function lanes(groups: number[], x0: number, x1: number, top: number, bottom: number, reveal: number, t: number, u: number, opts: { soft?: boolean } = {}) {
   const soft = !!opts.soft;
   const b0 = 0;
   const b1 = TOTAL_BEATS;
@@ -582,22 +654,6 @@ function lanes(groups: number[], x0: number, x1: number, top: number, bottom: nu
       ctx.lineWidth = w * u * (soft ? 0.6 : one ? 1.25 : 0.9);
       path();
       ctx.stroke();
-    }
-    // where the singing is now
-    if (opts.head !== undefined && reveal >= 1) {
-      const [hx, hy] = pts[Math.min(pts.length - 1, Math.max(0, Math.round(opts.head / 0.05)))];
-      const r = 9 * u;
-      const halo = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 2.6);
-      halo.addColorStop(0, rgba(gi, 0.55, 0.5));
-      halo.addColorStop(1, rgba(gi, 0));
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(hx, hy, r * 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = rgba(gi, 1, 0.75);
-      ctx.beginPath();
-      ctx.arc(hx, hy, r * 0.55, 0, Math.PI * 2);
-      ctx.fill();
     }
     // a glowing head where the line is being drawn
     if (reveal < 1) {
