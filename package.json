@@ -19,6 +19,8 @@
     "build:slides-file": "tsc --noEmit && tsx scripts/build-slides-file.ts"
   },
   "devDependencies": {
+    "@fontsource/gowun-batang": "^5.3.1",
+    "@fontsource/nanum-pen-script": "^5.3.1",
     "@types/node": "^26.6.11",
     "@types/qrcode": "^1.5.6",
     "@types/ws": "^8.18.2",
