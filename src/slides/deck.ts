@@ -14,6 +14,7 @@ export type Scene =
   | { kind: 'howto' }
   | { kind: 'title'; title: string; artist: string; sub?: string }
   | { kind: 'lyric'; lines: Line[] }
+  /** group: 0..2 = a singing group, 3 = Leon (the tap part). */
   | { kind: 'practice'; group: number; n: number }
   /** One 8-bar pass of the choir part, with its words (none = choir only). `voices` = the groups singing
    *  while the choir builds up (with a light guide line each); left out = everyone, Leon too. */
@@ -90,6 +91,8 @@ export function buildDeck(): Slide[] {
     { scene: { kind: 'practice', group: 0, n: 1 }, cue: '근음 팀 연습이 끝나면 다음' },
     { scene: { kind: 'practice', group: 2, n: 2 }, cue: '5음 팀 연습이 끝나면 다음' },
     { scene: { kind: 'practice', group: 1, n: 3 }, cue: '3음 팀 연습이 끝나면 다음' },
+    // group 3 = Leon (not a singing group): what he does — a staccato tap on 2 and 4, for those who want more
+    { scene: { kind: 'practice', group: 3, n: 4 }, cue: 'Leon 소개(2·4박 톡) 후 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay' }, cue: '곡 시작 전' },
     ...(L.song2 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
   ];

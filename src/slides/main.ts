@@ -19,6 +19,8 @@ const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
 // slot i = GROUPS[i] for i < 3, then Leon; STAGE_COLUMN says where each slot stands
 const ORDER: CharKey[] = [...GROUPS.map((g) => g.character as CharKey), EXTRA_CHARACTER.character as CharKey];
 const SINGERS = GROUPS.length;
+/** Slot of Leon (after the singing groups). */
+const LEON = SINGERS;
 const RANGE = 1.9;
 // Pretendard first, so the Mac and a Windows PC draw the same letters (the one-file build carries it;
 // the web page loads it from the CDN link in slides.html)
@@ -50,6 +52,7 @@ const noteAt = (gi: number, b: number) => STEPS[stepAtBeat(b)].notes[gi];
 
 // ---------- deck + controls ----------
 const deck = buildDeck();
+const PRACTICE_N = deck.filter((sl) => sl.scene.kind === 'practice').length;
 let index = clamp(Number(params.get('s')) || 0, 0, deck.length - 1);
 let changedAt = performance.now();
 let black = false;
@@ -214,7 +217,8 @@ function frame(now: number) {
   const climax = scene.kind === 'choir' && scene.rich ? 0.5 - 0.5 * Math.cos(Math.PI * clamp(age / 26, 0, 1)) : 0;
   const stopped = scene.kind === 'stop';
   if (!stopped) charT = t;
-  const loopBeat = scene.kind === 'choir' ? (age * CHOIR_BPM) / 60 : -1;
+  const leonPractice = scene.kind === 'practice' && scene.group === LEON;
+  const loopBeat = scene.kind === 'choir' || leonPractice ? (age * CHOIR_BPM) / 60 : -1;
   const beatIn = loopBeat - Math.floor(loopBeat);
   const accent = loopBeat >= 0 ? Math.exp(-beatIn * 5) : 0;
   const offbeat = loopBeat >= 0 && Math.floor(loopBeat) % 2 === 1;
@@ -269,7 +273,7 @@ function frame(now: number) {
       }
     } else if (scene.kind === 'choir' && voices) {
       lit = 0.3;
-    } else if (scene.kind === 'choir') {
+    } else if (scene.kind === 'choir' || leonPractice) {
       // Leon: a little hop and a "pa" on 2 and 4
       lit = 0.9;
       sing = offbeat && beatIn < 0.35;
@@ -436,9 +440,19 @@ function frame(now: number) {
     if (scene.sub) text(scene.sub, W / 2, H * 0.36 + 110 * u, 26 * u, rgba(2, 1, 0.3), 800);
   } else if (scene.kind === 'lyric') {
     words(scene.lines, H * LYRIC_BOX[0], H * LYRIC_BOX[1], song2Px(u));
+  } else if (scene.kind === 'practice' && scene.group === LEON) {
+    // Leon isn't a singing group: he keeps the beat — a short tap on 2 and 4, for whoever wants more
+    text(`연습 ${scene.n}/${PRACTICE_N}`, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
+    text('리듬 · Leon', W * 0.08, H * 0.1 + 52 * u, 50 * u, rgba(LEON, 1, 0.25), 900, 'left');
+    text('노래 대신 2·4박에 Leon을 톡 · 익숙해진 분은 같이 해요', W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
+    ctx.save();
+    ctx.globalAlpha = fade * reveal;
+    leonRow(W * 0.53, H * 0.42, t, u, 2.4, true);
+    ctx.restore();
+    smallQr(u);
   } else if (scene.kind === 'practice') {
     const g = scene.group;
-    text(`연습 ${scene.n}/3`, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
+    text(`연습 ${scene.n}/${PRACTICE_N}`, W * 0.08, H * 0.1, 22 * u, 'rgba(255,255,255,0.6)', 800, 'left');
     text(`${GROUPS[g].part} · ${GROUPS[g].character} 팀`, W * 0.08, H * 0.1 + 52 * u, 50 * u, rgba(g, 1, 0.25), 900, 'left');
     text(`${GROUPS[g].character}${GROUPS[g].character === 'Bob' ? '을' : '를'} 누르고 따라 불러요`, W * 0.08, H * 0.1 + 88 * u, 22 * u, 'rgba(255,255,255,0.75)', 700, 'left');
     lanes([g], W * 0.14, W * 0.92, H * 0.3, H * 0.56, reveal, t, u);
@@ -517,7 +531,7 @@ function describe(s: Scene): string {
     case 'howto': return '사용법';
     case 'title': return `제목 ${s.title}`;
     case 'lyric': return `가사 "${s.lines[0]?.text ?? ''}"`;
-    case 'practice': return `연습 ${GROUPS[s.group].character}`;
+    case 'practice': return `연습 ${s.group === LEON ? 'Leon' : GROUPS[s.group].character}`;
     case 'choir': return s.label;
     case 'stop': return '멈춤 (암전)';
     case 'end': return '마지막 화면';
@@ -526,7 +540,8 @@ function describe(s: Scene): string {
 
 /** Leon's part in its own row, apart from the sung lines: two bars of four beats, a tap on 2 and 4.
  *  Not tied to the clock (the live guitar sets the time) — it only shows the pattern. */
-function leonRow(cx: number, y: number, t: number, u: number) {
+function leonRow(cx: number, y: number, t: number, u0: number, scale = 1, labels = false) {
+  const u = u0 * scale;
   const L = EXTRA_CHARACTER.color;
   const gap = 26 * u;
   const barGap = 18 * u;
@@ -546,6 +561,11 @@ function leonRow(cx: number, y: number, t: number, u: number) {
       ctx.arc(x, y, 7.5 * u, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
+      if (labels) {
+        ctx.font = `800 ${Math.round(9 * u)}px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('톡', x, y + 24 * u);
+      }
     } else {
       ctx.fillStyle = 'rgba(255,255,255,0.3)';
       ctx.arc(x, y, 2.6 * u, 0, Math.PI * 2);
