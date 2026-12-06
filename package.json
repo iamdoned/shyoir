@@ -15,7 +15,8 @@
     "start": "tsx server/index.ts --prod",
     "typecheck": "tsc --noEmit",
     "loadtest": "tsx scripts/loadtest.ts",
-    "setup": "npm ci && npm run audio"
+    "setup": "npm ci && npm run audio",
+    "build:slides-file": "tsc --noEmit && tsx scripts/build-slides-file.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

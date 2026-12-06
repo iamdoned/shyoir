@@ -1,9 +1,11 @@
 // The show as a list of slides. Lyrics come from lyrics.txt (pasted in by hand); the order of the
 // evening is fixed here.
 import lyricsText from './lyrics.txt?raw';
+import { GROUPS } from '../shared/score.ts';
 
-/** How many 8-bar passes the choir sings alone after verse 2, before the chorus comes back. */
-export const CHOIR_ONLY_PASSES = 1;
+/** The choir comes in after verse 2 one part at a time, one 8-bar pass per slide: silence, then root,
+ *  + fifth, + third (group ids). The chorus follows. */
+export const CHOIR_BUILD: number[][] = [[], [0], [0, 2], [0, 2, 1]];
 
 export type Scene =
   | { kind: 'wait' }
@@ -13,8 +15,9 @@ export type Scene =
   | { kind: 'title'; title: string; artist: string; sub?: string }
   | { kind: 'lyric'; lines: Line[] }
   | { kind: 'practice'; group: number; n: number }
-  /** One 8-bar pass of the choir part, with its words (none = choir only). */
-  | { kind: 'choir'; lines: Line[]; label: string; rich: boolean }
+  /** One 8-bar pass of the choir part, with its words (none = choir only). `voices` = the groups singing
+   *  while the choir builds up (with a light guide line each); left out = everyone, Leon too. */
+  | { kind: 'choir'; lines: Line[]; label: string; rich: boolean; voices?: number[] }
   | { kind: 'end' };
 
 /** A sung line and, optionally, its Korean meaning ("> " line under it in lyrics.txt). */
@@ -88,9 +91,13 @@ export function buildDeck(): Slide[] {
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay' }, cue: '곡 시작 전' },
     ...(L.song2 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
   ];
-  for (let p = 0; p < CHOIR_ONLY_PASSES; p++) {
-    deck.push({ scene: { kind: 'choir', lines: [], label: '합창', rich: false }, cue: '합창 8마디가 끝나면 다음' });
-  }
+  CHOIR_BUILD.forEach((voices, k) => {
+    const added = voices[voices.length - 1];
+    deck.push({
+      scene: { kind: 'choir', lines: [], label: voices.length ? `합창 쌓기 · + ${GROUPS[added].part}` : '합창 쌓기 · 조용히', rich: false, voices },
+      cue: k === 0 ? '2절 끝, 조용한 무대 · 루프 1마디에 넘기면 근음부터' : `${GROUPS[added].part}이 들어옴 · 8마디 돌고 1마디에 다음`,
+    });
+  });
   for (let rep = 0; rep < 2; rep++) {
     const words = (rep ? (L.chorus2 ?? L.chorus) : L.chorus) ?? [];
     deck.push({

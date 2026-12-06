@@ -169,7 +169,8 @@ function frame(now: number) {
   const floorY = H * 0.88;
   // the choir-only slide brings the singers forward
   const alone = scene.kind === 'choir' && !scene.lines.length;
-  zoom += ((alone ? 1.55 : 1) - zoom) * Math.min(1, dt * 3);
+  const voices = scene.kind === 'choir' ? scene.voices : undefined;
+  zoom += ((alone ? (voices ? 1.3 : 1.55) : 1) - zoom) * Math.min(1, dt * 3);
   const base = Math.min((slot * 0.55) / 205, (H * 0.13) / 236) * zoom;
   // on choir slides everyone sings the 8 bars round and round (the guitar loop's 69 BPM), from bar 1
   // when the slide appears; Leon hops on 2 and 4
@@ -177,7 +178,7 @@ function frame(now: number) {
   const beatIn = loopBeat - Math.floor(loopBeat);
   const accent = loopBeat >= 0 ? Math.exp(-beatIn * 5) : 0;
   const offbeat = loopBeat >= 0 && Math.floor(loopBeat) % 2 === 1;
-  if (loopBeat >= 0 && Math.floor(loopBeat) !== lastBeat && offbeat) anim[3].vel += 2.4;
+  if (loopBeat >= 0 && !voices && Math.floor(loopBeat) !== lastBeat && offbeat) anim[3].vel += 2.4;
   lastBeat = loopBeat >= 0 ? Math.floor(loopBeat) : -1;
   const heightPx = (i: number) => (arts[i]?.heightO ?? 200) * base * ART[ORDER[i]].scale;
 
@@ -202,6 +203,8 @@ function frame(now: number) {
           sing = true;
           lit = 1;
         } else lit = 0.25;
+      } else if (scene.kind === 'choir' && voices && !voices.includes(i)) {
+        lit = 0.3; // waiting for their turn while the choir builds up
       } else if (scene.kind === 'choir') {
         target = stretchFor(i, noteAt(i, (loopBeat % TOTAL_BEATS) + 0.01));
         sing = true;
@@ -216,6 +219,8 @@ function frame(now: number) {
       } else if (scene.kind === 'wait') {
         lit = 0.7;
       }
+    } else if (scene.kind === 'choir' && voices) {
+      lit = 0.3;
     } else if (scene.kind === 'choir') {
       // Leon: a little hop and a "pa" on 2 and 4
       lit = 0.9;
@@ -400,7 +405,17 @@ function frame(now: number) {
       }
       words(scene.lines, H * CHORUS_BOX[0], H * CHORUS_BOX[1], song2Px(u));
     } else {
-      // choir alone: no words, no graph, just the four of them singing
+      // choir alone: no words, just the characters; while it builds up, each part that has come in gets
+      // a light guide line (high part on top), the newest drawn in, a dot going along with the singing
+      if (voices?.length) {
+        const top = H * 0.08;
+        const rowH = (H * 0.36 - top) / BUILD_ROWS.length;
+        for (const gi of voices) {
+          const row = BUILD_ROWS.indexOf(gi);
+          const rv = gi === voices[voices.length - 1] ? reveal : 1;
+          lanes([gi], W * 0.16, W * 0.9, top + row * rowH, top + (row + 1) * rowH, rv, t, u, { soft: true, head: loopBeat % TOTAL_BEATS });
+        }
+      }
     }
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
@@ -501,7 +516,12 @@ function markIcon(gi: number, dir: number, lvl: number, n: number, x: number, y:
  * The parts as soft ribbons: each group one lane (top first), its line in its key colour with a glow and
  * a faint fill under it, drawn in from the left. No grid, no numbers: only up and down.
  */
-function lanes(groups: number[], x0: number, x1: number, top: number, bottom: number, reveal: number, t: number, u: number) {
+/** Guide rows while the choir builds up, top to bottom: fifth, third, root (high part on top). */
+const BUILD_ROWS = [2, 1, 0];
+
+/** `soft`: a lighter line (the choir build-up), `head`: a dot at this beat going along the line. */
+function lanes(groups: number[], x0: number, x1: number, top: number, bottom: number, reveal: number, t: number, u: number, opts: { soft?: boolean; head?: number } = {}) {
+  const soft = !!opts.soft;
   const b0 = 0;
   const b1 = TOTAL_BEATS;
   const xOf = (b: number) => x0 + ((b - b0) / (b1 - b0)) * (x1 - x0);
@@ -517,7 +537,7 @@ function lanes(groups: number[], x0: number, x1: number, top: number, bottom: nu
       return rowTop + laneH * (0.72 - 0.44 * frac);
     };
     // the character at the start of its lane
-    const iconSize = Math.min(laneH * 0.62, 64 * u);
+    const iconSize = Math.min(laneH * (soft ? 0.58 : 0.62), (soft ? 46 : 64) * u);
     drawIcon(gi, x0 - iconSize * 0.95, rowTop + laneH * 0.5 + Math.sin(t * 2 + gi) * 1.5 * u, iconSize);
     // the line: long, soft turns
     const E = 0.45; // beats
@@ -546,7 +566,7 @@ function lanes(groups: number[], x0: number, x1: number, top: number, bottom: nu
     };
     // faint fill under the line
     const fill = ctx.createLinearGradient(0, rowTop + laneH * 0.2, 0, rowTop + laneH * 0.95);
-    fill.addColorStop(0, rgba(gi, one ? 0.26 : 0.2));
+    fill.addColorStop(0, rgba(gi, soft ? 0.1 : one ? 0.26 : 0.2));
     fill.addColorStop(1, rgba(gi, 0));
     path();
     ctx.lineTo(pts[pts.length - 1][0], rowTop + laneH * 0.95);
@@ -559,9 +579,25 @@ function lanes(groups: number[], x0: number, x1: number, top: number, bottom: nu
     ctx.globalCompositeOperation = 'lighter';
     for (const [w, al, lift] of [[24, 0.07, 0], [11, 0.15, 0], [5.5, 0.95, 0.15], [1.8, 0.65, 0.8]] as const) {
       ctx.strokeStyle = rgba(gi, al, lift);
-      ctx.lineWidth = w * u * (one ? 1.25 : 0.9);
+      ctx.lineWidth = w * u * (soft ? 0.6 : one ? 1.25 : 0.9);
       path();
       ctx.stroke();
+    }
+    // where the singing is now
+    if (opts.head !== undefined && reveal >= 1) {
+      const [hx, hy] = pts[Math.min(pts.length - 1, Math.max(0, Math.round(opts.head / 0.05)))];
+      const r = 9 * u;
+      const halo = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 2.6);
+      halo.addColorStop(0, rgba(gi, 0.55, 0.5));
+      halo.addColorStop(1, rgba(gi, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(hx, hy, r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgba(gi, 1, 0.75);
+      ctx.beginPath();
+      ctx.arc(hx, hy, r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
     }
     // a glowing head where the line is being drawn
     if (reveal < 1) {

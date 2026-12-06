@@ -3,6 +3,9 @@
 // When the layered originals arrive, only this table (and the files) should need to change.
 
 const BASE = import.meta.env.BASE_URL;
+/** The one-file slides build (scripts/build-slides-file.ts) puts the pictures in the page as data URLs. */
+const INLINE = (globalThis as { __SHYOIR_ART__?: Record<string, string> }).__SHYOIR_ART__;
+const pic = (name: string) => INLINE?.[name] ?? `${BASE}characters/${name}.png`;
 
 export type CharKey = 'Bob' | 'Tori' | 'KeKe' | 'Leon';
 
@@ -24,25 +27,25 @@ export interface ArtDef {
 
 export const ART: Record<CharKey, ArtDef> = {
   Bob: {
-    key: 'Bob', file: `${BASE}characters/bob.png`, anchorX: 101, scale: 1.05,
+    key: 'Bob', file: pic('bob'), anchorX: 101, scale: 1.05,
     eyes: [{ x: 77, y: 80, rx: 19, ry: 28 }, { x: 127, y: 80, rx: 19, ry: 28 }],
     mouth: { x: 101, y: 117, rx: 47, ry: 14 },
     light: [0.45, 0.85, 0.95],
   },
   Tori: {
-    key: 'Tori', file: `${BASE}characters/tori.png`, anchorX: 102, scale: 1,
+    key: 'Tori', file: pic('tori'), anchorX: 102, scale: 1,
     eyes: [{ x: 77, y: 150, rx: 27, ry: 26 }, { x: 127, y: 150, rx: 27, ry: 26 }],
     mouth: { x: 102, y: 197, rx: 20, ry: 9 },
     light: [0.78, 0.6, 1.0],
   },
   KeKe: {
-    key: 'KeKe', file: `${BASE}characters/keke.png`, anchorX: 92, scale: 1,
+    key: 'KeKe', file: pic('keke'), anchorX: 92, scale: 1,
     eyes: [{ x: 53, y: 86, rx: 21, ry: 24 }, { x: 99, y: 86, rx: 24, ry: 26 }],
     mouth: { x: 76, y: 123, rx: 37, ry: 11 },
     light: [1.0, 0.85, 0.4],
   },
   Leon: {
-    key: 'Leon', file: `${BASE}characters/leon.png`, anchorX: 56, scale: 1.3,
+    key: 'Leon', file: pic('leon'), anchorX: 56, scale: 1.3,
     eyes: [{ x: 33, y: 63, rx: 16, ry: 19 }, { x: 80, y: 63, rx: 16, ry: 19 }],
     mouth: { x: 57, y: 86, rx: 37, ry: 7 },
     light: [0.65, 0.95, 0.45],
