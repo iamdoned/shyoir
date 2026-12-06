@@ -6,6 +6,9 @@
 //            register  mid = the note itself (octave 3 in Logic, C3 = MIDI 60), low = one octave below
 //   boys   boys_<register>_<note>.wav, e.g. boys_low_D.wav
 //            register  low = octave 3 (C#3–B3, the notes themselves), high = one octave up
+//   leon   leon_<A|D>_<NN>.wav — Leon's staccato one-shots (not loops): A = the usual tap (a few takes,
+//            mixed at random), D = added when pushing sideways. → leon/<a|d><NN>.wav, onset at the start,
+//            cut to 1 s with a soft tail.
 //
 // Each file is: mixed to mono, trimmed a little at both ends (in case of fades), looped with an
 // equal-power crossfade so the seam can't click, resampled 48k → 24k, and normalised to the same
@@ -133,6 +136,43 @@ function parse(f: string): { set: string; midi: number } | null {
   if (m) return { set: 'boys', midi: (m[1].toLowerCase() === 'low' ? 60 : 72) + PC[m[2].toUpperCase()] };
   return null;
 }
+// ----- Leon: one-shots -----
+const LEON_LEN_S = 1.0;
+const LEON_TAIL_S = 0.3;
+const LEON_PEAK = 0.7; // -3 dBFS: short and punchy next to the sustained loops
+const leonOut = resolve(OUT, 'leon');
+rmSync(leonOut, { recursive: true, force: true });
+const leonFiles = readdirSync(SRC).filter((f) => /^leon_[AD]_\d+\.wav$/i.test(f)).sort();
+if (leonFiles.length) mkdirSync(leonOut, { recursive: true });
+for (const f of leonFiles) {
+  const [, which, nn] = /^leon_([AD])_(\d+)\.wav$/i.exec(f)!;
+  const { sr: fsr, x } = readWav(resolve(SRC, f));
+  let pk = 0;
+  for (const v of x) pk = Math.max(pk, Math.abs(v));
+  // start just before the sound does
+  let on = x.findIndex((v) => Math.abs(v) > pk * 0.08);
+  on = Math.max(0, on - Math.round(0.012 * fsr));
+  const len = 2 * Math.floor((LEON_LEN_S * fsr) / 2);
+  let y: Float32Array = new Float32Array(len);
+  y.set(x.subarray(on, on + len));
+  const fadeIn = Math.round(0.003 * fsr);
+  const tail = Math.round(LEON_TAIL_S * fsr);
+  for (let i = 0; i < fadeIn; i++) y[i] *= i / fadeIn;
+  for (let i = 0; i < tail; i++) y[len - tail + i] *= 0.5 + 0.5 * Math.cos((Math.PI * (i + 0.5)) / tail);
+  let outSr = fsr;
+  if (fsr >= 44100) {
+    y = halve(y);
+    outSr = fsr / 2;
+  }
+  let p2 = 0;
+  for (const v of y) p2 = Math.max(p2, Math.abs(v));
+  const g = LEON_PEAK / (p2 || 1);
+  for (let i = 0; i < y.length; i++) y[i] *= g;
+  const name = `${which.toLowerCase()}${nn}`;
+  writeWav(resolve(leonOut, `${name}.wav`), y, outSr);
+  console.log(`voices: ${f.padEnd(17)} → leon/${name}.wav  (${(y.length / outSr).toFixed(2)}s @ ${outSr}Hz, +${(20 * Math.log10(g)).toFixed(1)}dB)`);
+}
+
 const files = readdirSync(SRC)
   .map((f) => ({ f, p: parse(f) }))
   .filter((e) => e.p);

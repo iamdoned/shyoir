@@ -83,6 +83,23 @@ export function pickColour(): Colour {
 /** The blend part of this phone's colour. */
 export const pickMix = () => pickColour().mix;
 
+/** Decoded files, shared by every engine on one context (the crowd page runs many engines on the same files). */
+const decoded = new WeakMap<BaseAudioContext, Map<string, Promise<AudioBuffer>>>();
+function decodeFile(ctx: BaseAudioContext, path: string): Promise<AudioBuffer> {
+  let m = decoded.get(ctx);
+  if (!m) decoded.set(ctx, (m = new Map()));
+  let p = m.get(path);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}audio/voice/${path}.wav`).then(async (res) => {
+      if (!res.ok) throw new Error(`audio ${path}: ${res.status}`);
+      return ctx.decodeAudioData(await res.arrayBuffer());
+    });
+    p.catch(() => m.delete(path)); // a failed fetch may be retried
+    m.set(path, p);
+  }
+  return p;
+}
+
 /** One AudioContext (+ output chain) shared by every engine on the page. */
 export class AudioHub {
   readonly ctx: AudioContext;
@@ -146,6 +163,7 @@ export class AudioHub {
     if (new URLSearchParams(location.search).has('raw')) this.raw = true;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') void this.unlock();
+      else this.keeper?.pause(); // don't hold the phone's audio while the page is in the background
     });
   }
 
@@ -153,11 +171,13 @@ export class AudioHub {
    * Engines report how loud they are (0..1); the bus makes room when several sing at once
    * (three fingers / three groups → about -7.6 dB), and stays at full level for one.
    */
+  /** How hard the bus makes room for several engines (sum of levels ^ -headroom). */
+  headroom = 0.8;
   report(engine: object, level: number) {
     this.activity.set(engine, level);
     let sum = 0;
     for (const v of this.activity.values()) sum += v;
-    this.bus.gain.setTargetAtTime(Math.max(1, sum) ** -0.8, this.ctx.currentTime, 0.05);
+    this.bus.gain.setTargetAtTime(Math.max(1, sum) ** -this.headroom, this.ctx.currentTime, 0.05);
   }
 
   /** Peak level right now in dBFS, going into and out of the limiter (tuning / tests). */
@@ -202,7 +222,56 @@ export class AudioHub {
   }
 
   /** Call from a user gesture. Safe to call repeatedly. */
+  /**
+   * A silent looping <audio> element, started from a tap. iOS treats a page that plays a media element as
+   * media playback: it takes the audio over from another app (YouTube, Music) instead of being mixed under
+   * or muted by it, and ignores the ring/silent switch. Web Audio alone can stay silent while another app
+   * holds the audio (seen on iPhone 16). Same trick as the unmute-ios-audio libraries.
+   */
+  private keeper: HTMLAudioElement | null = null;
+  private keepAlive() {
+    if (!this.keeper) {
+      const sr = 8000;
+      const n = sr; // 1 s of silence, 16-bit mono WAV
+      const b = new DataView(new ArrayBuffer(44 + n * 2));
+      const str = (o: number, t: string) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+      str(0, 'RIFF');
+      b.setUint32(4, 36 + n * 2, true);
+      str(8, 'WAVEfmt ');
+      b.setUint32(16, 16, true);
+      b.setUint16(20, 1, true);
+      b.setUint16(22, 1, true);
+      b.setUint32(24, sr, true);
+      b.setUint32(28, sr * 2, true);
+      b.setUint16(32, 2, true);
+      b.setUint16(34, 16, true);
+      str(36, 'data');
+      b.setUint32(40, n * 2, true);
+      const el = document.createElement('audio');
+      el.src = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }));
+      el.loop = true;
+      el.setAttribute('playsinline', '');
+      el.setAttribute('x-webkit-airplay', 'deny');
+      el.preload = 'auto';
+      this.keeper = el;
+    }
+    if (this.keeper.paused) void this.keeper.play().catch(() => {});
+  }
+
+  /** For ?debug: what the audio side looks like right now. */
+  describe(): string {
+    const nav = navigator as Navigator & { audioSession?: { type: string; state?: string } };
+    const keeper = !this.keeper ? '없음' : this.keeper.paused ? '멈춤' : '재생';
+    return `ctx ${this.ctx.state} · ${this.ctx.sampleRate}Hz · session ${nav.audioSession?.type ?? '-'}/${nav.audioSession?.state ?? '-'} · keeper ${keeper}`;
+  }
+
+  /** Why there is no sound, if there isn't (for the phone's on-screen hint and ?debug). */
+  get state(): string {
+    return this.ctx.state;
+  }
+
   async unlock() {
+    if (!new URLSearchParams(location.search).has('nokeeper')) this.keepAlive();
     if (this.ctx.state === 'running') return;
     const blip = this.ctx.createBufferSource();
     blip.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
@@ -215,13 +284,15 @@ export class AudioHub {
     }
   }
 
-  /** Keep trying to unlock on every kind of tap until it works (iOS is picky about which events count). */
+  /**
+   * Unlock on every kind of tap, for as long as the page is open: iOS is picky about which events count,
+   * and the context can be suspended or "interrupted" again later (a call, another app starting to play,
+   * the screen locking), after which the next tap must bring it back.
+   */
   unlockOnAnyTap() {
     const events = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
     const handler = () => {
-      void this.unlock().then(() => {
-        if (this.running) events.forEach((e) => document.removeEventListener(e, handler, true));
-      });
+      if (this.ctx.state !== 'running' || this.keeper?.paused) void this.unlock();
     };
     events.forEach((e) => document.addEventListener(e, handler, true));
   }
@@ -253,12 +324,18 @@ export class ChoirEngine {
     private readonly hub: AudioHub,
     private readonly baseNotes: number[],
     private readonly plan: VoicePlan,
+    /** Crowd simulation: this voice's own detune and place left/right (default: the phone's colour, centre). */
+    own: { cents?: number; pan?: number } = {},
   ) {
     this.master = hub.ctx.createGain();
     this.master.gain.value = 0;
-    this.master.connect(hub.out);
+    if (own.pan !== undefined) {
+      const p = hub.ctx.createStereoPanner();
+      p.pan.value = own.pan;
+      this.master.connect(p).connect(hub.out);
+    } else this.master.connect(hub.out);
     const c = hub.colour;
-    this.rate = 2 ** ((hub.raw ? 0 : c.cents) / 1200);
+    this.rate = 2 ** ((hub.raw ? 0 : (own.cents ?? c.cents)) / 1200);
     hub.addEngine(this);
     const osc = hub.ctx.createOscillator();
     osc.frequency.value = c.vibratoHz;
@@ -283,9 +360,7 @@ export class ChoirEngine {
   }
 
   private async fetchFile(f: string) {
-    const res = await fetch(`${import.meta.env.BASE_URL}audio/voice/${f}.wav`);
-    if (!res.ok) throw new Error(`audio ${f}: ${res.status}`);
-    this.buffers.set(f, await this.hub.ctx.decodeAudioData(await res.arrayBuffer()));
+    this.buffers.set(f, await decodeFile(this.hub.ctx, f));
     if (this.started) this.attach(f);
   }
 
@@ -293,20 +368,22 @@ export class ChoirEngine {
    * Fetch + decode this group's main voice (resolves when it can sing), then the sideways layers in the
    * background. Works before the context is unlocked.
    */
-  async load(onProgress?: (loaded: number, total: number) => void) {
+  async load(onProgress?: (loaded: number, total: number) => void, opts: { rich?: boolean } = {}) {
     const files = this.mainFiles;
     let n = 0;
     await Promise.all(files.map((f) => this.fetchFile(f).then(() => onProgress?.(++n, files.length))));
-    // one at a time: keeps the first bytes for the main voice and spreads the load on the server
-    void (async () => {
-      for (const f of this.richFiles) {
-        try {
-          await this.fetchFile(f);
-        } catch (err) {
-          console.warn('rich layer missing', f, err);
-        }
+    if (opts.rich !== false) void this.loadRich();
+  }
+
+  /** The sideways layers, one file at a time (keeps the bandwidth for whoever still waits on a main voice). */
+  async loadRich() {
+    for (const f of this.richFiles) {
+      try {
+        await this.fetchFile(f);
+      } catch (err) {
+        console.warn('rich layer missing', f, err);
       }
-    })();
+    }
   }
 
   /** Start every loaded loop silently at the same moment (`at` in context time lets several engines share one start). */
@@ -395,5 +472,75 @@ export class ChoirEngine {
   stop() {
     clearInterval(this.timer);
     this.master.disconnect();
+  }
+}
+
+/**
+ * Leon's part: short staccato one-shots, not loops. A tap plays one of the A takes at random (never the
+ * same one twice in a row, so a run of taps sounds like a person, not a sample); `withD` adds a D take on
+ * top (pushing sideways, or tapping while someone else is pushing sideways).
+ */
+export class LeonVoice {
+  static readonly FILES = { a: ['a01', 'a02', 'a03', 'a04', 'a05'], d: ['d01', 'd02', 'd03'] };
+  private buffers = new Map<string, AudioBuffer>();
+  private out: GainNode;
+  private lastA = '';
+  /** Overall level of Leon next to the singing loops. */
+  level = 0.8;
+
+  constructor(private readonly hub: AudioHub) {
+    this.out = hub.ctx.createGain();
+    this.out.connect(hub.out);
+  }
+
+  get loaded() {
+    return LeonVoice.FILES.a.some((f) => this.buffers.has(f));
+  }
+
+  /** Fetch + decode every take (small: about 50 KB each). Works before the context is unlocked. */
+  async load() {
+    const all = [...LeonVoice.FILES.a, ...LeonVoice.FILES.d];
+    await Promise.all(
+      all.map(async (f) => {
+        try {
+          this.buffers.set(f, await decodeFile(this.hub.ctx, `leon/${f}`));
+        } catch (err) {
+          console.warn('leon take missing', f, err);
+        }
+      }),
+    );
+  }
+
+  private pick(list: string[], avoid = '') {
+    const have = list.filter((f) => this.buffers.has(f));
+    const pool = have.length > 1 ? have.filter((f) => f !== avoid) : have;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  private fire(f: string | undefined, gain: number, when = 0) {
+    if (!f) return;
+    const ctx = this.hub.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.buffers.get(f)!;
+    // this phone's detune, and a hair of random pitch per tap so repeats never sound pasted
+    const cents = (this.hub.raw ? 0 : this.hub.colour.cents) + (Math.random() * 2 - 1) * 6;
+    src.playbackRate.value = 2 ** (cents / 1200);
+    const g = ctx.createGain();
+    g.gain.value = gain * this.level * (0.88 + Math.random() * 0.12);
+    src.connect(g).connect(this.out);
+    src.start(when);
+  }
+
+  /** `when`: context time (default now), for the crowd page's scheduled taps. */
+  tap(withD: boolean, when = 0) {
+    const a = this.pick(LeonVoice.FILES.a, this.lastA);
+    if (a) this.lastA = a;
+    this.fire(a, withD ? 0.8 : 1, when);
+    if (withD) this.fire(this.pick(LeonVoice.FILES.d), 0.75, when);
+  }
+
+  /** Only the D (the finger was already down and now slides sideways). */
+  addD() {
+    this.fire(this.pick(LeonVoice.FILES.d), 0.75);
   }
 }

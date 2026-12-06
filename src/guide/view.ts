@@ -57,6 +57,8 @@ export interface GuideOptions {
    * you just sang.
    */
   marker?: Marker;
+  /** Leon's taps (staccato one-shots). Without it, touching Leon only makes him hop. */
+  leon?: { tap(withD: boolean): void; addD(): void };
 }
 export type Marker = 'ladder' | 'halo' | 'trace';
 
@@ -118,6 +120,10 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
 
   // ----- touch -----
   const holds = new Map<number, Hold>();
+  /** Fingers on Leon: where they landed, how far sideways, whether the D has been played. */
+  const leonHolds = new Map<number, { x0: number; dx: number; d: boolean }>();
+  /** 1 on a Leon tap, fading: his mouth and light flash with it. */
+  let leonHit = 0;
   let focus = mine ?? clamp(opts.initialFocus ?? 1, 0, SINGERS - 1);
   let lastTouch = -1e9;
   let tapped = false;
@@ -133,7 +139,12 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     lastTouch = performance.now();
     let i = mine ?? STAGE_COLUMN.indexOf(clamp(Math.floor(e.clientX / layout().slot), 0, ORDER.length - 1));
     if (i === LEON) {
-      anim[LEON].vel += 2.5; // not singing yet: just a hop
+      // a tap: one staccato note now; with the D on top if someone else is pushing sideways right now
+      const othersSide = GROUPS.some((_, gi) => holdOf(gi) !== null && anim[gi].rich > 0.3);
+      opts.leon?.tap(othersSide);
+      leonHolds.set(e.pointerId, { x0: e.clientX, dx: 0, d: othersSide });
+      anim[LEON].vel += 2.5;
+      leonHit = 1;
       return;
     }
     i = clamp(i, 0, SINGERS - 1);
@@ -144,6 +155,18 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     }
   });
   window.addEventListener('pointermove', (e) => {
+    const lh = leonHolds.get(e.pointerId);
+    if (lh) {
+      lh.dx = e.clientX - lh.x0;
+      // sliding sideways on Leon adds the D (once per touch)
+      if (!lh.d && Math.abs(lh.dx) > layout().slot * 0.25) {
+        lh.d = true;
+        opts.leon?.addD();
+        leonHit = Math.max(leonHit, 0.8);
+      }
+      lastTouch = performance.now();
+      return;
+    }
     const h = holds.get(e.pointerId);
     if (!h) return;
     h.x = e.clientX;
@@ -152,6 +175,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
   });
   const release = (e: PointerEvent) => {
     holds.delete(e.pointerId);
+    leonHolds.delete(e.pointerId);
     lastTouch = performance.now();
   };
   window.addEventListener('pointerup', release);
@@ -194,6 +218,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
     const auto = opts.auto?.() ?? false;
     const free = opts.marker !== undefined;
     const leadHold = opts.follow !== undefined && !blocked ? holdOf(opts.follow) : null;
+    leonHit *= Math.exp(-dt * 7); // a staccato flash
 
     // ----- characters -----
     const singing: boolean[] = [];
@@ -251,6 +276,12 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
         if (h || wasSinging[i]) opts.onInput?.(i, note, a.rich);
         wasSinging[i] = !!h;
       }
+      if (i === LEON) {
+        let dx = 0;
+        for (const lh of leonHolds.values()) dx = lh.dx;
+        wantLean = clamp(dx / pull, -1, 1);
+        a.open = Math.max(a.open, leonHit * 0.75);
+      }
       singing[i] = sing;
       a.lean = ease(a.lean, wantLean, 9);
       a.open = ease(a.open, sing ? 0.65 + 0.25 * a.rich + 0.08 * Math.sin(t * 7 + a.phase) : 0, 10);
@@ -272,8 +303,8 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
       const x = L.x(i) + a.lean * L.slot * 0.14;
       const width = arts[i] ? arts[i].widthO * scale : 100;
       const dim = blocked ? 0.6 : 1;
-      const lit = (i === LEON ? 0.4 : sing ? 1 : i === focus ? 0.8 : 0.55) * dim;
-      const intensity = (i === LEON ? 0.12 : sing ? 1 : i === focus ? 0.5 : 0.2) * dim;
+      const lit = (i === LEON ? 0.45 + 0.55 * leonHit : sing ? 1 : i === focus ? 0.8 : 0.55) * dim;
+      const intensity = (i === LEON ? 0.15 + 0.85 * leonHit : sing ? 1 : i === focus ? 0.5 : 0.2) * dim;
       chars.push({
         x, y: L.floorY, scale, stretch: a.stretch, sway: a.lean * 2.4 + Math.sin(t * 1.1 + a.phase) * 0.25,
         open: a.open, blink, glow: a.glow, lit,

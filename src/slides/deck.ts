@@ -18,6 +18,8 @@ export type Scene =
   /** One 8-bar pass of the choir part, with its words (none = choir only). `voices` = the groups singing
    *  while the choir builds up (with a light guide line each); left out = everyone, Leon too. */
   | { kind: 'choir'; lines: Line[]; label: string; rich: boolean; voices?: number[]; leon?: boolean }
+  /** The cut after the last chorus: everyone freezes on the singer's fist, the light drops, silence. */
+  | { kind: 'stop' }
   | { kind: 'end' };
 
 /** A sung line and, optionally, its Korean meaning ("> " line under it in lyrics.txt). */
@@ -106,6 +108,7 @@ export function buildDeck(): Slide[] {
       cue: '후렴 8마디가 끝나면 다음',
     });
   }
+  deck.push({ scene: { kind: 'stop' }, cue: '주먹 신호에 맞춰 넘기기 (다 같이 멈춤) · 정적 뒤 다음' });
   // the last "Lights will guide you home" after the chorus
   for (const lines of L.outro ?? []) deck.push({ scene: { kind: 'lyric', lines }, cue: '이 가사를 다 부르면 다음' });
   deck.push({ scene: { kind: 'end' }, cue: '마지막 화면' });

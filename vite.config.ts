@@ -22,6 +22,7 @@ export default defineConfig({
         follow: resolve(import.meta.dirname, 'follow.html'),
         phone: resolve(import.meta.dirname, 'phone.html'),
         slides: resolve(import.meta.dirname, 'slides.html'),
+        crowd: resolve(import.meta.dirname, 'crowd.html'),
       },
     },
   },

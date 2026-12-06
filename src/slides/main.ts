@@ -20,7 +20,10 @@ const QR_URL = params.get('qr') ?? 'https://iamdoned.github.io/shyoir/';
 const ORDER: CharKey[] = [...GROUPS.map((g) => g.character as CharKey), EXTRA_CHARACTER.character as CharKey];
 const SINGERS = GROUPS.length;
 const RANGE = 1.9;
-const FONT = `-apple-system, 'Apple SD Gothic Neo', 'Pretendard', system-ui, sans-serif`;
+// Pretendard first, so the Mac and a Windows PC draw the same letters (the one-file build carries it;
+// the web page loads it from the CDN link in slides.html)
+const FONT = `'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif`;
+if (document.fonts) for (const w of [700, 800, 900]) document.fonts.load(`${w} 40px Pretendard`, '가나다 Fix You 합창').catch(() => {});
 const KEY = ORDER.map((k) => ART[k].light.map((c) => Math.round(40 + c * 215)));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const easeOut = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
@@ -53,6 +56,8 @@ let black = false;
 let showCue = params.has('notes');
 const CHOIR_BPM = 69;
 let zoom = 1;
+/** Time the characters live in (stands still on the stop slide). */
+let charT = 0;
 let lastBeat = -1;
 const anim = ORDER.map((_, i) => ({ stretch: 1, vel: 0, open: 0, glow: 0, lean: 0, lit: 0.5, blinkAt: performance.now() + 1000 * i, phase: i * 1.7 }));
 
@@ -205,17 +210,29 @@ function frame(now: number) {
   const base = Math.min((slot * 0.55) / 205, (H * 0.13) / 236) * zoom;
   // on choir slides everyone sings the 8 bars round and round (the guitar loop's 69 BPM), from bar 1
   // when the slide appears; Leon hops on 2 and 4
+  // the second chorus swells to a peak over its pass; the stop slide freezes everything where it was
+  const climax = scene.kind === 'choir' && scene.rich ? 0.5 - 0.5 * Math.cos(Math.PI * clamp(age / 26, 0, 1)) : 0;
+  const stopped = scene.kind === 'stop';
+  if (!stopped) charT = t;
   const loopBeat = scene.kind === 'choir' ? (age * CHOIR_BPM) / 60 : -1;
   const beatIn = loopBeat - Math.floor(loopBeat);
   const accent = loopBeat >= 0 ? Math.exp(-beatIn * 5) : 0;
   const offbeat = loopBeat >= 0 && Math.floor(loopBeat) % 2 === 1;
-  if (loopBeat >= 0 && !voices && Math.floor(loopBeat) !== lastBeat && offbeat) anim[3].vel += 2.4;
+  if (loopBeat >= 0 && !voices && Math.floor(loopBeat) !== lastBeat && offbeat) anim[3].vel += 2.4 * (1 + 0.6 * climax);
   lastBeat = loopBeat >= 0 ? Math.floor(loopBeat) : -1;
   const heightPx = (i: number) => (arts[i]?.heightO ?? 200) * base * ART[ORDER[i]].scale;
 
   // ----- what each character does on this slide -----
   ORDER.forEach((key, i) => {
     const a = anim[i];
+    if (stopped) {
+      // cut: mouths shut at once, bodies hold the pose they had, the light drops
+      a.vel = 0;
+      a.open += (0 - a.open) * Math.min(1, dt * 30);
+      a.glow += (0 - a.glow) * Math.min(1, dt * 12);
+      a.lit += (0.16 - a.lit) * Math.min(1, dt * 14);
+      return;
+    }
     let target = 1 + 0.015 * Math.sin(t * 1.6 + a.phase);
     let sing = false;
     let lean = 0;
@@ -240,7 +257,7 @@ function frame(now: number) {
         target = stretchFor(i, noteAt(i, (loopBeat % TOTAL_BEATS) + 0.01));
         sing = true;
         lit = 1;
-        lean = scene.rich ? 0.75 + 0.15 * Math.sin(t * 0.9 + i) : 0;
+        lean = scene.rich ? 0.45 + 0.4 * climax + 0.12 * Math.sin(t * 0.9 + i) : 0;
       } else if (scene.kind === 'title') {
         lit = 0.85;
       } else if (scene.kind === 'lyric') {
@@ -259,7 +276,7 @@ function frame(now: number) {
     } else lit = scene.kind === 'wait' || scene.kind === 'title' ? 0.5 : 0.25;
     a.lit += (lit - a.lit) * Math.min(1, dt * 4);
     a.lean += (lean - a.lean) * Math.min(1, dt * 5);
-    a.open += ((sing ? 0.52 + 0.25 * a.lean + 0.22 * accent + 0.06 * Math.sin(t * 7 + a.phase) : 0) - a.open) * Math.min(1, dt * 10);
+    a.open += ((sing ? 0.52 + 0.25 * a.lean + 0.22 * accent + 0.12 * climax + 0.06 * Math.sin(t * 7 + a.phase) : 0) - a.open) * Math.min(1, dt * 10);
     a.glow += ((sing ? a.lean : 0) - a.glow) * Math.min(1, dt * 4);
     a.vel += (target - a.stretch) * 150 * dt;
     a.vel *= Math.exp(-9 * dt);
@@ -272,6 +289,7 @@ function frame(now: number) {
     const a = anim[i];
     let blink = 0;
     if (i === 3 || scene.kind === 'end') blink = i === 3 ? 1 : 0.85;
+    else if (stopped) blink = 0;
     else {
       const since = now - a.blinkAt;
       if (since > 0) blink = Math.max(0, 1 - Math.abs(since - 70) / 70);
@@ -280,10 +298,10 @@ function frame(now: number) {
     const scale = base * ART[key].scale;
     const x = slot * (STAGE_COLUMN[i] + 0.5) + a.lean * slot * 0.1;
     const width = arts[i] ? arts[i].widthO * scale : 100;
-    chars.push({ x, y: floorY, scale, stretch: a.stretch, sway: a.lean * 2.4 + Math.sin(t * 1.1 + a.phase) * 0.25, open: a.open, blink, glow: a.glow, lit: a.lit });
+    chars.push({ x, y: floorY, scale, stretch: a.stretch, sway: a.lean * 2.4 + Math.sin(charT * 1.1 + a.phase) * 0.25, open: a.open, blink, glow: a.glow, lit: a.lit });
     spots.push({ x, intensity: a.lit * a.lit, color: ART[key].light, width: width * 0.62, shadow: (width * 0.45) / Math.sqrt(a.stretch) });
   });
-  gfx.render(t, { chars, spots, horizon: H * 0.72, floorY, flash: 0 });
+  gfx.render(charT, { chars, spots, horizon: H * 0.72, floorY, flash: 0 });
 
   // ----- overlay -----
   ctx.clearRect(0, 0, W, H);
@@ -429,6 +447,20 @@ function frame(now: number) {
     if (scene.lines.length) {
       // the chorus: just the words, the chord changes marked by the characters that move
       text(scene.label, W / 2, H * 0.055, 20 * u, 'rgba(255,255,255,0.55)', 800);
+      if (climax > 0) {
+        // the peak: warm light pouring down from above and more motes rising as the pass goes on
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(W / 2, -H * 0.2, 0, W / 2, -H * 0.2, H * 1.25);
+        g.addColorStop(0, `rgba(255,214,150,${0.2 * climax})`);
+        g.addColorStop(0.55, `rgba(190,150,255,${0.08 * climax})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        risingMotes(dt, u, 1 + 9 * climax);
+      }
       if (scene.rich) {
         ctx.globalAlpha = fade * (0.75 + 0.25 * Math.sin(t * 4));
         text(`옆으로 밀어서 더 풍성하게  ${'›'.repeat(1 + (Math.floor(t * 2.5) % 3))}`, W / 2, H * 0.105, 24 * u, rgba(2, 1, 0.35), 900);
@@ -450,6 +482,12 @@ function frame(now: number) {
         }
       }
     }
+  } else if (scene.kind === 'stop') {
+    // the cut: a dark veil drops at once, the motes hang in the air
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(4,3,12,${0.55 * easeOut(age / 0.08)})`;
+    ctx.fillRect(0, 0, W, H);
+    risingMotes(0, u, 0);
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
     text('shyoir', W / 2, H * 0.38 + 54 * u, 22 * u, 'rgba(255,255,255,0.5)', 700);
@@ -481,6 +519,7 @@ function describe(s: Scene): string {
     case 'lyric': return `가사 "${s.lines[0]?.text ?? ''}"`;
     case 'practice': return `연습 ${GROUPS[s.group].character}`;
     case 'choir': return s.label;
+    case 'stop': return '멈춤 (암전)';
     case 'end': return '마지막 화면';
   }
 }

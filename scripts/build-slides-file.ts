@@ -4,7 +4,7 @@
 //   npm run build:slides-file  →  dist-slides/shyoir-slides.html
 import { build } from 'vite';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const tmp = join(root, 'dist-slides', '.build');
@@ -42,9 +42,9 @@ for (const name of ['keke', 'tori', 'bob', 'leon']) {
 }
 
 // fonts: the Google Fonts link needs the internet, so drop it and put the font pieces in instead
-html = html.replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>\s*/g, '');
+html = html.replace(/<link[^>]*(fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net)[^>]*>\s*/g, '');
 const used = new Set<number>();
-for (const f of ['src/slides/lyrics.txt', 'src/slides/deck.ts']) for (const ch of readFileSync(join(root, f), 'utf8')) used.add(ch.codePointAt(0)!);
+for (const f of ['src/slides/lyrics.txt', 'src/slides/deck.ts', 'src/slides/main.ts', 'src/slides/folk.ts', 'src/shared/score.ts']) for (const ch of readFileSync(join(root, f), 'utf8')) used.add(ch.codePointAt(0)!);
 const inRange = (range: string) =>
   range.split(',').some((part) => {
     const [a, b] = part.trim().replace(/^U\+/i, '').split('-');
@@ -55,22 +55,30 @@ const inRange = (range: string) =>
   });
 let fontCss = '';
 let fontNote = '';
-for (const [pkg, weights] of [['gowun-batang', ['400', '700']], ['nanum-pen-script', ['400']]] as const) {
-  const dir = join(root, 'node_modules', '@fontsource', pkg);
-  if (!existsSync(dir)) {
-    fontNote += ` ${pkg}`;
+// [css file, weights to keep] — song 1's two fonts, and Pretendard for everything else, so a Windows
+// PC shows the same letters as the Mac (it has no Apple SD Gothic Neo)
+const fonts: [string, string[]][] = [
+  ['@fontsource/gowun-batang/400.css', ['400']],
+  ['@fontsource/gowun-batang/700.css', ['700']],
+  ['@fontsource/nanum-pen-script/400.css', ['400']],
+  ['pretendard/dist/web/static/pretendard-dynamic-subset.css', ['700', '800', '900']],
+];
+for (const [rel, weights] of fonts) {
+  const file = join(root, 'node_modules', rel);
+  if (!existsSync(file)) {
+    fontNote += ` ${rel.split('/').slice(0, 2).join('/')}`;
     continue;
   }
-  for (const w of weights) {
-    const css = readFileSync(join(dir, `${w}.css`), 'utf8');
-    for (const block of css.match(/@font-face\s*{[^}]*}/g) ?? []) {
-      const range = /unicode-range:\s*([^;]+);/.exec(block)?.[1];
-      if (range && !inRange(range)) continue;
-      const woff2 = /url\(\.\/files\/([^)]+\.woff2)\)/.exec(block)?.[1];
-      if (!woff2) continue;
-      const data = readFileSync(join(dir, 'files', woff2)).toString('base64');
-      fontCss += block.replace(/src:[^;]+;/, `src: url(data:font/woff2;base64,${data}) format('woff2');`) + '\n';
-    }
+  const css = readFileSync(file, 'utf8');
+  for (const block of css.match(/@font-face\s*{[^}]*}/g) ?? []) {
+    const weight = /font-weight:\s*(\d+)/.exec(block)?.[1];
+    if (weight && !weights.includes(weight)) continue;
+    const range = /unicode-range:\s*([^;]+);/.exec(block)?.[1];
+    if (range && !inRange(range)) continue;
+    const woff2 = /url\(([^)]+\.woff2)\)/.exec(block)?.[1];
+    if (!woff2) continue;
+    const data = readFileSync(join(dirname(file), woff2)).toString('base64');
+    fontCss += block.replace(/src:[^;]+;/, `src: url(data:font/woff2;base64,${data}) format('woff2');`) + '\n';
   }
 }
 
@@ -81,4 +89,4 @@ html = html.replace('</body>', () => `<script type="module">${code}</script>\n</
 mkdirSync(join(root, 'dist-slides'), { recursive: true });
 writeFileSync(out, html);
 rmSync(tmp, { recursive: true, force: true });
-console.log(`${out}  ${(html.length / 1024 / 1024).toFixed(1)} MB${fontNote ? `  (fonts not embedded:${fontNote} — npm i -D @fontsource/gowun-batang @fontsource/nanum-pen-script)` : ''}`);
+console.log(`${out}  ${(html.length / 1024 / 1024).toFixed(1)} MB${fontNote ? `  (fonts not embedded:${fontNote} — npm ci)` : ''}`);
