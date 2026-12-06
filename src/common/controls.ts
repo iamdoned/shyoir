@@ -1,6 +1,6 @@
 // Helper's control panel (used on /admin and as an overlay on /stage).
 // "다음" advances all characters together to the next step of the score.
-// Group switches decide who may sing — teach root (KeKe) → fifth (Bob) → third (Tori), then everyone.
+// Group switches decide who may sing — teach root (KeKe) → third (Tori) → fifth (Bob), then everyone.
 // Keyboard / presentation clicker: → ↓ Space PageDown = next, ← ↑ PageUp = previous,
 // 1 = root only, 2 = + fifth, 3 = everyone, 0 = nobody.
 

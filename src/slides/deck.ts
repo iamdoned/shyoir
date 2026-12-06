@@ -83,8 +83,8 @@ export function buildDeck(): Slide[] {
     { scene: { kind: 'howto' }, cue: '사용법 안내 후 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay', sub: '합창 연습 · 한 팀씩' }, cue: '기타 루프 틀기 전' },
     { scene: { kind: 'practice', group: 0, n: 1 }, cue: '근음 팀 연습이 끝나면 다음' },
-    { scene: { kind: 'practice', group: 2, n: 2 }, cue: '5음 팀 연습이 끝나면 다음' },
-    { scene: { kind: 'practice', group: 1, n: 3 }, cue: '3음 팀 연습이 끝나면 다음' },
+    { scene: { kind: 'practice', group: 1, n: 2 }, cue: '3음 팀 연습이 끝나면 다음' },
+    { scene: { kind: 'practice', group: 2, n: 3 }, cue: '5음 팀 연습이 끝나면 다음' },
     { scene: { kind: 'title', title: 'Fix You', artist: 'Coldplay' }, cue: '곡 시작 전' },
     ...(L.song2 ?? []).map((lines) => ({ scene: { kind: 'lyric' as const, lines }, cue: '이 가사를 다 부르면 다음' })),
   ];
@@ -98,6 +98,8 @@ export function buildDeck(): Slide[] {
       cue: '후렴 8마디가 끝나면 다음',
     });
   }
+  // the last "Lights will guide you home" after the chorus
+  for (const lines of L.outro ?? []) deck.push({ scene: { kind: 'lyric', lines }, cue: '이 가사를 다 부르면 다음' });
   deck.push({ scene: { kind: 'end' }, cue: '마지막 화면' });
   return deck;
 }

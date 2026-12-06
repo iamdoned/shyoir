@@ -75,18 +75,7 @@ window.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-/** Clickable look switches for the chorus marks (mockup only), set each frame they're drawn. */
-let switches: { x: number; y: number; w: number; h: number; style: MarkStyle }[] = [];
-const hitSwitch = (x: number, y: number) => switches.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-window.addEventListener('pointermove', (e) => {
-  document.body.style.cursor = hitSwitch(e.clientX, e.clientY) ? 'pointer' : 'none';
-});
 window.addEventListener('pointerdown', (e) => {
-  const hit = hitSwitch(e.clientX, e.clientY);
-  if (hit) {
-    markStyle = hit.style;
-    return;
-  }
   if (e.button === 2) go(index - 1);
   else go(index + (e.clientX < window.innerWidth * 0.15 ? -1 : 1));
 });
@@ -136,17 +125,6 @@ function changeAt(m: number): { g: number; dir: number; lvl: number; n: number }
   const cur = STEPS[s].notes;
   return GROUPS.map((gd, g) => ({ g, dir: Math.sign((cur[g] ?? 0) - (prev[g] ?? 0)), lvl: gd.notes.indexOf(cur[g]), n: gd.notes.length })).filter((c) => c.dir !== 0);
 }
-// three looks for the marks, to choose from (V cycles, ?mark=a|b|c)
-type MarkStyle = 'a' | 'b' | 'c';
-const MARK_STYLES: MarkStyle[] = ['a', 'b', 'c'];
-const MARK_NAMES: Record<MarkStyle, string> = { a: 'A · 아이콘 + 화살표', b: 'B · 고개 까딱', c: 'C · 칩' };
-let markStyle: MarkStyle = (MARK_STYLES as string[]).includes(params.get('mark') ?? '') ? (params.get('mark') as MarkStyle) : 'a';
-let markShownAt = -1e9;
-window.addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyV') return;
-  markStyle = MARK_STYLES[(MARK_STYLES.indexOf(markStyle) + 1) % MARK_STYLES.length];
-  markShownAt = performance.now();
-});
 
 // One type size per song: the biggest stanza decides, every slide of that song uses it.
 const KO = 0.56;
@@ -276,7 +254,6 @@ function frame(now: number) {
   folkMix += ((theme === 'folk' ? 1 : 0) - folkMix) * Math.min(1, dt * 2.2);
   const finale = theme === 'folk' && scene.kind === 'lyric' && deck[index + 1]?.theme !== 'folk';
   folk.background(W, H, t, dt, u, folkMix, finale ? easeOut(age / 3) : 0);
-  switches = [];
   emptyMix += ((scene.kind === 'intermission' ? 1 : 0) - emptyMix) * Math.min(1, dt * 1.4);
   emptyStage(emptyMix, t, dt, u);
   const fade = easeOut(age / 0.5);
@@ -323,7 +300,7 @@ function frame(now: number) {
         const left = W / 2 - w / 2;
         const cy = y + MARK_ROW * px * 0.5 + rise;
         const size = px * 0.98;
-        const step = size * (markStyle === 'c' ? 1.8 : 1.45);
+        const step = size * 1.65;
         const items: { g: number; dir: number; lvl: number; n: number; x: number; no: number }[] = [];
         for (const m of l.marks) {
           const x = left + ctx.measureText(l.text.slice(0, m)).width + (m >= l.text.length ? fpx * 0.5 : fpx * 0.3);
@@ -422,25 +399,8 @@ function frame(now: number) {
         ctx.globalAlpha = fade;
       }
       words(scene.lines, H * CHORUS_BOX[0], H * CHORUS_BOX[1], song2Px(u));
-      // look switches (mockup): A · B · C, top right
-      ctx.globalAlpha = 1;
-      switches = MARK_STYLES.map((st, k) => ({ x: W - (3 - k) * 46 * u - 16 * u, y: 16 * u, w: 40 * u, h: 32 * u, style: st }));
-      for (const r of switches) {
-        const on = r.style === markStyle;
-        ctx.fillStyle = on ? 'rgba(255,211,107,0.95)' : 'rgba(255,255,255,0.12)';
-        ctx.beginPath();
-        ctx.roundRect(r.x, r.y, r.w, r.h, r.h / 2);
-        ctx.fill();
-        ctx.font = font(900, 16 * u);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = on ? '#241b33' : 'rgba(255,255,255,0.7)';
-        ctx.fillText(r.style.toUpperCase(), r.x + r.w / 2, r.y + r.h / 2 + 6 * u);
-      }
-      ctx.globalAlpha = fade;
     } else {
       // choir alone: no words, no graph, just the four of them singing
-      text(scene.label, W / 2, H * 0.09, 22 * u, 'rgba(255,255,255,0.6)', 800);
-      glowText('다 같이 · 아 —', W / 2, H * 0.09 + 56 * u, 50 * u, '#ffffff', 'rgba(170,150,255,0.45)', 900);
     }
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
@@ -449,15 +409,6 @@ function frame(now: number) {
   }
   ctx.restore();
 
-  const since = (now - markShownAt) / 1000;
-  if (since < 2.2) {
-    ctx.globalAlpha = Math.min(1, (2.2 - since) / 0.4);
-    ctx.font = `800 ${Math.round(16 * u)}px ${FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffd36b';
-    ctx.fillText(`표시 ${MARK_NAMES[markStyle]}  (V로 바꾸기)`, 16 * u, 30 * u);
-    ctx.globalAlpha = 1;
-  }
   if (showCue) {
     const next = deck[index + 1];
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -512,16 +463,14 @@ function markIcon(gi: number, dir: number, lvl: number, n: number, x: number, y:
     ctx.closePath();
     ctx.fill();
   };
-  if (markStyle !== 'c') {
-    // a soft glow in the character's colour so the darker ones still read on the dark stage
-    const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 0.75);
-    halo.addColorStop(0, rgba(gi, 0.4, 0.2));
-    halo.addColorStop(1, rgba(gi, 0));
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(x, y, size * 0.75, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // a soft glow in the character's colour so the darker ones still read on the dark stage
+  const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 0.75);
+  halo.addColorStop(0, rgba(gi, 0.4, 0.2));
+  halo.addColorStop(1, rgba(gi, 0));
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(x, y, size * 0.75, 0, Math.PI * 2);
+  ctx.fill();
   /** Where the part sits now among its notes: a tiny column of dots, the current one lit. */
   const levels = (lx: number, ly: number) => {
     const gap = size * 0.27;
@@ -534,49 +483,18 @@ function markIcon(gi: number, dir: number, lvl: number, n: number, x: number, y:
       ctx.fill();
     }
   };
-  if (markStyle === 'a') {
-    drawIcon(gi, x - size * 0.3, y + bob, size);
-    arrow(x + size * 0.3, y + bob - dir * size * 0.08, size * 0.3);
-    levels(x + size * 0.62, y + bob);
-  } else if (markStyle === 'b') {
-    // the character nods the way the note goes, leaving a little trail
-    const lift = -dir * size * 0.16;
-    ctx.save();
-    for (let k = 1; k <= 3; k++) {
-      ctx.fillStyle = rgba(gi, 0.5 - k * 0.13, 0.4);
-      ctx.beginPath();
-      ctx.arc(x - size * 0.5 - k * size * 0.16, y + lift + dir * k * size * 0.12, size * (0.07 - k * 0.012), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    drawIcon(gi, x, y + lift + bob, size, -dir * 0.22);
-    levels(x + size * 0.55, y + bob);
-  } else {
-    // a soft chip in the character's colour
-    const cw = size * 1.7;
-    const ch = size * 1.05;
-    ctx.fillStyle = rgba(gi, 0.32, 0.1);
-    ctx.strokeStyle = rgba(gi, 0.85, 0.3);
-    ctx.lineWidth = 1.5 * u;
+  // the character nods the way the note goes, leaving a little trail behind it; arrow and level beside
+  const ix = x - size * 0.3;
+  const lift = -dir * size * 0.12;
+  for (let k = 1; k <= 3; k++) {
+    ctx.fillStyle = rgba(gi, 0.5 - k * 0.13, 0.4);
     ctx.beginPath();
-    ctx.roundRect(x - cw / 2, y - ch / 2 + bob, cw, ch, ch / 2);
+    ctx.arc(ix - size * 0.36 - k * size * 0.1, y + lift + dir * k * size * 0.11, size * (0.06 - k * 0.01), 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    drawIcon(gi, x - size * 0.36, y + bob, size * 0.82);
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2.4 * u;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    levels(x + size * 0.5, y + bob);
-    const ax = x + size * 0.2;
-    const ay = y + bob;
-    const s = size * 0.16;
-    ctx.beginPath();
-    ctx.moveTo(ax - s, ay + dir * s * 0.6);
-    ctx.lineTo(ax, ay - dir * s * 0.6);
-    ctx.lineTo(ax + s, ay + dir * s * 0.6);
-    ctx.stroke();
   }
+  drawIcon(gi, ix, y + lift + bob, size, -dir * 0.2);
+  arrow(x + size * 0.3, y + bob - dir * size * 0.08, size * 0.3);
+  levels(x + size * 0.62, y + bob);
 }
 
 /**
