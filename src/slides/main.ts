@@ -504,7 +504,6 @@ function frame(now: number) {
     risingMotes(0, u, 0);
   } else if (scene.kind === 'end') {
     glowText('함께 불러줘서 고마워요', W / 2, H * 0.38, 60 * u, '#ffffff', 'rgba(200,170,255,0.55)', 800);
-    text('shyoir', W / 2, H * 0.38 + 54 * u, 22 * u, 'rgba(255,255,255,0.5)', 700);
     risingMotes(dt, u, 5);
   }
   ctx.restore();
