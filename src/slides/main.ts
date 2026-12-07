@@ -79,7 +79,13 @@ window.addEventListener('keydown', (e) => {
   // letters by physical key (e.code), so they work with a Korean keyboard layout too
   else if (e.code === 'KeyB' || e.key === '.') black = !black;
   else if (e.code === 'KeyN') showCue = !showCue;
-  else if (e.code === 'KeyF') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+  // D: download the one-file offline version (only on the web; the file itself is already that)
+  else if (e.code === 'KeyD' && location.protocol.startsWith('http')) {
+    const a = document.createElement('a');
+    a.href = 'shyoir-slides.html';
+    a.download = 'shyoir-slides.html';
+    a.click();
+  } else if (e.code === 'KeyF') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   else return;
   e.preventDefault();
 });

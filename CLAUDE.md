@@ -60,7 +60,8 @@
   - 동시에 여러 캐릭터가 울리면 그만큼만 헤드룸(`hub.report`) — 하나만 울리면 원래 크기.
 - 배포: **GitHub Pages**(정적만). 캐릭터 이미지는 공개돼도 괜찮다고 작성자 확인(비상업·단기·검색하면 나옴).
   - 주소: 관객 https://iamdoned.github.io/shyoir/ (= `/phone.html`, QR이 여기), 슬라이드 https://iamdoned.github.io/shyoir/slides.html
-  - 올리는 법(2026-12-07~): `npm run build:demo` + `npm run build:phone-file` → `dist-demo`를 복사하고 **`dist-slides/phone.html`(파일 하나짜리 관객 페이지)을 `index.html`과 `phone.html`로** 덮어쓴 뒤 `.nojekyll` 추가 → 새 git으로 `gh-pages` 브랜치에 force push(gh CLI 없음). 캐릭터 PNG는 로컬 `public/characters/`에서 빌드에 들어가므로 이 PC에서만 가능.
+  - 올리는 법(2026-12-07~): **`npm run deploy`**(= `scripts/deploy-pages.sh`): demo·폰 파일·슬라이드 파일을 빌드 → `dist-demo` + 폰 파일 하나를 `index.html`·`phone.html`로 + `shyoir-slides.html` + `.nojekyll` → 새 git으로 `gh-pages`에 force push. 캐릭터 PNG는 로컬 `public/characters/`에서 빌드에 들어가므로 이 PC에서만 가능.
+  - 오프라인 슬라이드 받기: https://iamdoned.github.io/shyoir/download.html (`public/download.html`), 슬라이드 웹 화면에서 `D` 키도 다운로드.
   - 폰 페이지의 A/B/C 전환·"원음 비교" 버튼은 `?mock`일 때만 보임.
 - 슬라이드 `/slides.html`([src/slides/](src/slides/)): 무대 스타일(캐릭터·키컬러 선율) 유지 + 인지성 우선, The Last Boring Slide처럼 장면 연출. 시안 https://claude.ai/artifact/MCwZkPE78fdovhqwzY6GJG (비공개).
   - **무대 스크린은 2400×1080**(약 2.2:1, 작성자 확인 2026-12-06) — 레이아웃은 높이 기준(`u`)이라 가로로 넓어져도 글자·캐릭터 크기는 같고 간격만 넓어짐.
