@@ -7,7 +7,8 @@ import QRCode from 'qrcode';
 import { connect } from '../common/net.ts';
 import { mountControls } from '../common/controls.ts';
 import { ART, type CharKey } from '../common/gfx/art.ts';
-import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
+import { type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
+import { createStage, type Stage } from '../common/gfx/stage-2d.ts';
 import { EXTRA_CHARACTER, GROUPS, PRACTICE_ORDER, STAGE_COLUMN, STEPS, noteName } from '../shared/score.ts';
 import type { GroupCrowd } from '../shared/protocol.ts';
 
@@ -69,7 +70,7 @@ const controls = mountControls(
 controls.setActive(active);
 
 if (params.has('controls')) dock.classList.remove('hidden');
-const gfx = new StageGL(glCanvas);
+const gfx = createStage(glCanvas);
 gfx.pixel = params.has('pixel') ? 5 : 0;
 const toggleDock = () => dock.classList.toggle('hidden');
 const toggleQR = () => join.classList.toggle('hidden');
@@ -177,7 +178,7 @@ const anim: Anim[] = ORDER.map((_, i) => ({
   stretch: 1, vel: 0, open: 0, ratio: 0, glow: 0, blinkAt: performance.now() + 800 + Math.random() * 3000, phase: i * 1.9,
 }));
 
-let arts: Awaited<ReturnType<StageGL['load']>> = [];
+let arts: Awaited<ReturnType<Stage['load']>> = [];
 gfx.load(ORDER.map((k) => ART[k])).then(
   (a) => (arts = a),
   (e) => console.error('character art failed to load', e),

@@ -15,6 +15,7 @@
 - 캐릭터: 넷마블 프렌즈 — KeKe(노랑), Tori(진보라 토끼), Bob(짙은 청록 곰, 주황 눈), Leon(초록).
   - **캐릭터 ↔ 파트(2026-12-06 작성자 변경)**: 근음 = KeKe(노랑), 3음 = Tori(보라), 5음 = Bob(파랑). (12-04에 잠깐 3음 Bob·5음 Tori였다가 다시 바꿈.) `GROUPS`([src/shared/score.ts](src/shared/score.ts))의 `character`가 기준이고 그룹 id·음·음원(A/B/C)은 그대로(그룹 0 근음, 1 3음, 2 5음). 이 파일의 예전 메모에서 "Bob = 근음, Tori = 3음, KeKe = 5음"은 옛 배정 — 파트 이름(근음/3음/5음)으로 읽을 것.
   - 무대는 **4열, 왼쪽부터 근음 · 3음 · 5음 · Leon(KeKe · Tori · Bob · Leon)**. 연습 순서는 근음 → 5음 → 3음(무대 순서와 다름, 2026-12-06 작성자 확정). 자리는 `STAGE_COLUMN`(slot i = GROUPS[i], 그 다음 Leon), 모든 화면(폰·무대·슬라이드)이 이걸 따른다. Blob Opera처럼 음이 높을수록 위로 늘어남.
+  - WebGL2가 없거나 깨진 기기(옛 폰, GPU 가속 꺼진 PC)는 자동으로 **Canvas 2D 대체 렌더러**(`createStage()`, [src/common/gfx/stage-2d.ts](src/common/gfx/stage-2d.ts)): 평면 누끼가 늘어나고·기울고·조명만. 화면이 비지 않고 폰은 계속 소리 남. `?nogl`로 강제(2026-12-07).
   - 그래픽 방향: **3D 느낌이 목표, 안 되면 도트**. 지금은 **2.5D 셰이더**(WebGL2, `src/common/gfx/`): 누끼 PNG의 실루엣에서 볼록한 노멀맵을 구워 조명·림라이트·반사·늘어남을 준다. 도트 모드는 같은 장면을 저해상도 + 디더링으로(`P` 키).
   - 누끼 원본은 작성자가 준 저해상도 PNG(138~236px). 입·눈이 그림에 붙어 있어서 셰이더가 입을 덧그리고 눈꺼풀을 닫는다. 위치는 [src/common/gfx/art.ts](src/common/gfx/art.ts)의 표.
   - 고해상도·레이어 분리 원본(PSD/AI)과 3D 모델(GLB/FBX) 여부는 사내 요청 중.

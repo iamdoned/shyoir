@@ -11,7 +11,8 @@
 // lanes            → every group's guide line in its own lane at the top, on one time axis, so the whole
 //                    room can read their part off one screen
 import { ART, type CharKey } from '../common/gfx/art.ts';
-import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
+import { type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
+import { createStage, type Stage } from '../common/gfx/stage-2d.ts';
 import { EXTRA_CHARACTER, GROUPS, STAGE_COLUMN, STEPS, type GroupDef } from '../shared/score.ts';
 import type { ChoirEngine } from '../play/audio.ts';
 import { BEATS, BEAT, HALF, RICH_FROM, STARTS, TOTAL, blended, bounds, clamp, easeCos, mod, richAt, stepAt, type SongClock } from './clock.ts';
@@ -84,7 +85,7 @@ interface Wisp { tau: number; span: number; amp: number; phase: number; born: nu
 
 export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, opts: GuideOptions) {
   const ctx = ui.getContext('2d')!;
-  const gfx = new StageGL(glCanvas);
+  const gfx = createStage(glCanvas);
   const { clock, engines, mine } = opts;
   let W = 1;
   let H = 1;
@@ -191,7 +192,7 @@ export function mountGuide(glCanvas: HTMLCanvasElement, ui: HTMLCanvasElement, o
   const anim: Anim[] = ORDER.map((_, i) => ({
     stretch: 1, vel: 0, open: 0, glow: 0, rich: 0, lean: 0, blinkAt: performance.now() + 800 + Math.random() * 3000, phase: i * 1.9,
   }));
-  let arts: Awaited<ReturnType<StageGL['load']>> = [];
+  let arts: Awaited<ReturnType<Stage['load']>> = [];
   gfx.load(ORDER.map((k) => ART[k])).then(
     (a) => (arts = a),
     (e) => console.error('character art failed to load', e),

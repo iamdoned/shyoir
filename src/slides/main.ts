@@ -8,7 +8,8 @@
 // · N = cue for the operator. ?s=N opens slide N, ?qr=URL sets the QR target.
 import QRCode from 'qrcode';
 import { ART, type CharKey } from '../common/gfx/art.ts';
-import { StageGL, type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
+import { type CharDraw, type Spot } from '../common/gfx/stage-gl.ts';
+import { createStage, type Stage } from '../common/gfx/stage-2d.ts';
 import { EXTRA_CHARACTER, GROUPS, STAGE_COLUMN, STEPS } from '../shared/score.ts';
 import { BEATS } from '../guide/clock.ts';
 import { buildDeck, type Line, type Scene } from './deck.ts';
@@ -99,7 +100,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 const glCanvas = document.getElementById('scene') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLCanvasElement;
 const ctx = ui.getContext('2d')!;
-const gfx = new StageGL(glCanvas);
+const gfx = createStage(glCanvas);
 let W = 1;
 let H = 1;
 function resize() {
@@ -113,7 +114,7 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
-let arts: Awaited<ReturnType<StageGL['load']>> = [];
+let arts: Awaited<ReturnType<Stage['load']>> = [];
 gfx.load(ORDER.map((k) => ART[k])).then((a) => (arts = a), (e) => console.error(e));
 
 let qr: HTMLImageElement | null = null;
